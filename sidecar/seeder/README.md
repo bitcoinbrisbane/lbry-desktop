@@ -16,6 +16,12 @@ To remove it: delete this folder, its CI workflow (`.github/workflows/sidecar.ym
 stop from the app, and point the settings UI at the daemon's RPC. The app will reach it through `seeder:*` channels named
 after the daemon's RPCs, so the UI should not change.
 
+## Building it into the app
+
+`yarn build:seeder` (also run by `yarn`) builds it into `static/daemon/seeder`, next to `lbrynet`, and packaging ships it
+from there. Without Go it is skipped and the app runs without a seeder; CI builds it with `--require`, so a release always
+has it. See `build/buildSeeder.js`.
+
 ## Running it
 
 ```

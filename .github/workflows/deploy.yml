@@ -73,10 +73,15 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22.x
+      # TEMPORARY: the seeder sidecar is built with the app, see #814 and build/buildSeeder.js.
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: sidecar/seeder/go.mod
       - run: corepack enable
       - run: yarn --network-timeout 600000
       - name: Build the unpacked app
         run: |
+          node build/buildSeeder.js --require
           yarn compile
           yarn electron-builder build --linux dir -c.compression=store --publish never
         env:
@@ -92,6 +97,8 @@ jobs:
           DEFAULT_LANGUAGE: en
           KNOWN_APP_DOMAINS: lbry.tv,lbry.lat,odysee.com
           CHANNEL_STAKED_LEVEL_VIDEO_COMMENTS: 0
+      - name: Check the seeder is in the package
+        run: test -x dist/electron/linux-unpacked/resources/static/daemon/seeder
       # ubuntu-latest restricts unprivileged user namespaces, so the Chromium sandbox needs the
       # setuid helper. Doing this (instead of --no-sandbox) keeps the run like production.
       - name: Set up the Chromium sandbox
@@ -136,6 +143,10 @@ jobs:
         if: startsWith(runner.os, 'mac')
         with:
           xcode-version: latest-stable
+      # TEMPORARY: the seeder sidecar is built with the app, see #814 and build/buildSeeder.js.
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: sidecar/seeder/go.mod
       - name: Download blockchain headers
         run: |
           mkdir -p ./static/daemon
@@ -152,6 +163,7 @@ jobs:
         run: |
           yarn dlx cross-env
           yarn --network-timeout 600000
+          node build/buildSeeder.js --require
           yarn compile
           yarn electron-builder build --publish onTag
         env:

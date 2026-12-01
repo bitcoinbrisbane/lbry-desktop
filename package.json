@@ -23,6 +23,7 @@
     "analyze": "source-map-explorer --only-mapped dist/electron/webpack/ui*.js --html dist/sourceMap.html",
     "compile:electron": "cross-env DISABLE_V8_COMPILE_CACHE=1 node --max_old_space_size=4096 ./node_modules/webpack/bin/webpack.js --config webpack.electron.config.js",
     "compile": "cross-env NODE_ENV=production yarn compile:electron",
+    "build:seeder": "node ./build/buildSeeder.js",
     "dev": "yarn dev:electron",
     "dev:electron": "cross-env NODE_ENV=development node ./electron/devServer.js",
     "pack": "electron-builder --dir",
@@ -34,7 +35,7 @@
     "lint-fix": "eslint --fix 'ui/**/*.{ts,tsx}' 'electron/**/*.ts' 'extras/**/*.{ts,tsx}'",
     "format": "prettier 'src/**/*.{js,jsx,scss,json}' --write",
     "precommit": "lint-staged",
-    "postinstall": "electron-builder install-app-deps && node ./build/downloadDaemon.js",
+    "postinstall": "electron-builder install-app-deps && node ./build/downloadDaemon.js && node ./build/buildSeeder.js",
     "postinstall:warning": "echo '\n\nWARNING\n\nNot all node modules were installed because NODE_ENV is set to \"production\".\nThis should only be set after installing dependencies with \"yarn\". The app will not work.\n\n'",
     "typecheck": "node ./node_modules/@typescript/native/bin/tsc --noEmit",
     "test": "jest"
