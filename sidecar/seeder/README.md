@@ -12,6 +12,7 @@ Tracking and the removal checklist: bitcoinbrisbane/lbry-desktop#814.
 | `nodeid/` | #805 (lbry-daemon PR 48) |
 | `rpc/`, `cmd/seeder/` | #808 (the daemon's own `blob_*` RPCs) |
 | `peer/` | the daemon's blob server, once #826 is fixed there |
+| `dht/`, `announce/` | #806 and #807 (DHT announce, store and peer lookup) |
 
 To remove it: delete this folder, its CI workflow (`.github/workflows/sidecar.yml`) and packaging, remove its start and
 stop from the app, and point the settings UI at the daemon's RPC. The app will reach it through `seeder:*` channels named
@@ -28,6 +29,20 @@ has it. See `build/buildSeeder.js`.
 `--blob-listen 0.0.0.0:3334` serves the blobs it holds in the blob exchange protocol (disk only, it never fetches for a
 peer). It is **off unless set**, because it opens a port to the internet; the app does not set it yet. `status` shows
 whether it is serving and how much it has served.
+
+## Joining the DHT
+
+`--dht-listen 0.0.0.0:4445` joins the LBRY DHT, so other nodes can find the blobs it serves: it announces every blob it
+holds to the nodes nearest each hash, once an hour (nodes forget an announcement after a day), and it stores the
+announcements other nodes send it. It **needs `--blob-listen`** and is **off unless set**, because it makes this node
+known to the whole network. The port is not 4444, which the Go daemon uses. `--dht-seeds` changes the nodes it starts from;
+`--dht-allow-private` accepts loopback and private addresses, for a private network or a test (otherwise a peer could
+point others at an address inside someone's network).
+
+Defences on the UDP port: a worker limit, a rate limit per address, datagram size and bencode depth limits, tokens bound to
+the asker's address and node id, limits on what it stores (in all, per blob, per address), expiry after 24 hours, and
+answers are accepted only from the node that was asked. `status` shows the DHT's nodes known, announcements stored,
+blobs announced and the last round.
 
 ## Running it
 

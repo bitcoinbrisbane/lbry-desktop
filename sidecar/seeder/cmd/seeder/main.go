@@ -13,11 +13,14 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"lbry/seeder/announce"
 	"lbry/seeder/blobstore"
+	"lbry/seeder/dht"
 	"lbry/seeder/nodeid"
 	"lbry/seeder/peer"
 	"lbry/seeder/rpc"
@@ -30,16 +33,19 @@ func main() {
 	maxBytes := flag.Int64("max-bytes", 0, "most bytes the blobs may use, 0 for no limit")
 	nodeIDFile := flag.String("node-id-file", "", "file of the DHT node ID (default: seeder_node_id next to the blob directory)")
 	blobListen := flag.String("blob-listen", "", "address to serve blobs to other nodes on, for example 0.0.0.0:3334. Off unless set, because it opens the port to the internet")
+	dhtListen := flag.String("dht-listen", "", "UDP address to join the DHT on, for example 0.0.0.0:4445, so other nodes can find the blobs. Needs --blob-listen. Off unless set")
+	dhtSeeds := flag.String("dht-seeds", strings.Join(dht.DefaultSeeds, ","), "the nodes to start from, separated by commas")
+	dhtAllowPrivate := flag.Bool("dht-allow-private", false, "accept nodes and blob peers on private and loopback addresses, for a private network or a test. Off: a peer could point others at an address inside someone's network")
 	exitWithParent := flag.Bool("exit-with-parent", false, "exit when standard input closes, which is when the program that started it is gone")
 	flag.Parse()
 
-	if err := run(*listen, *blobDir, *maxBytes, *nodeIDFile, *blobListen, *exitWithParent); err != nil {
+	if err := run(*listen, *blobDir, *maxBytes, *nodeIDFile, *blobListen, *dhtListen, *dhtSeeds, *dhtAllowPrivate, *exitWithParent); err != nil {
 		fmt.Fprintln(os.Stderr, "seeder:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen string, exitWithParent bool) error {
+func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen, dhtListen, dhtSeeds string, dhtAllowPrivate, exitWithParent bool) error {
 	username, password := os.Getenv("ADMIN_USERNAME"), os.Getenv("ADMIN_PASSWORD")
 	if username == "" || password == "" {
 		return errors.New("ADMIN_USERNAME and ADMIN_PASSWORD must be set")
@@ -75,13 +81,19 @@ func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen string, 
 	stop := func() { once.Do(func() { close(stopped) }) }
 	rpcServer := rpc.NewServer(store, id, username, password, stop)
 
+	if dhtListen != "" && blobListen == "" {
+		return errors.New("--dht-listen needs --blob-listen: announcing blobs that nobody can fetch helps no one")
+	}
+
 	// Serving blobs to other nodes is off unless asked for: it opens a port to the internet.
 	var peerServer *peer.Server
+	var blobPort int
 	if blobListen != "" {
 		blobListener, err := net.Listen("tcp", blobListen)
 		if err != nil {
 			return fmt.Errorf("--blob-listen: %w", err)
 		}
+		blobPort = blobListener.Addr().(*net.TCPAddr).Port
 		peerServer = peer.NewServer(store, peer.Options{})
 		go peerServer.Serve(blobListener)
 		defer peerServer.Close()
@@ -94,6 +106,42 @@ func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen string, 
 				"connections":  stats.Connections,
 				"blobs_served": stats.BlobsServed,
 				"bytes_served": stats.BytesServed,
+			}
+		})
+	}
+
+	// Joining the DHT is off unless asked for as well: it makes this node known to the whole network.
+	if dhtListen != "" {
+		var seeds []string
+		for _, seed := range strings.Split(dhtSeeds, ",") {
+			if seed = strings.TrimSpace(seed); seed != "" {
+				seeds = append(seeds, seed)
+			}
+		}
+		node := dht.New(dht.Config{ID: dht.ID(id), Listen: dhtListen, Seeds: seeds, AllowPrivate: dhtAllowPrivate})
+		if err := node.Start(); err != nil {
+			return err
+		}
+		defer node.Close()
+		fmt.Println("DHT listening on", node.Addr())
+
+		announcer := &announce.Announcer{Node: node, Store: store, TCPPort: blobPort}
+		announcing, stopAnnouncing := context.WithCancel(context.Background())
+		defer stopAnnouncing()
+		go announcer.Run(announcing)
+		rpcServer.SetDHT(func() map[string]any {
+			stats, status := node.Stats(), announcer.Status()
+			return map[string]any{
+				"listening":      true,
+				"address":        node.Addr().String(),
+				"connected":      status.Connected,
+				"nodes":          stats.Nodes,
+				"values_stored":  stats.Values,
+				"announced":      stats.Announced,
+				"rounds":         status.Rounds,
+				"last_announced": status.LastAnnounced,
+				"last_failed":    status.LastFailed,
+				"last_round":     status.LastRound,
 			}
 		})
 	}

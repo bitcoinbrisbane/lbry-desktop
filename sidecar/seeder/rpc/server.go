@@ -37,6 +37,12 @@ type Server struct {
 	password [sha256.Size]byte
 	stop     func()
 	serving  func() map[string]any
+	dht      func() map[string]any
+}
+
+// SetDHT tells status how the DHT node is doing. Without it status says it is not on the DHT.
+func (server *Server) SetDHT(dht func() map[string]any) {
+	server.dht = dht
 }
 
 // SetServing tells status how the blob server is doing. Without it status says it is not serving.
@@ -145,12 +151,17 @@ func (server *Server) call(method string, params json.RawMessage) (any, *rpcErro
 		if server.serving != nil {
 			serving = server.serving()
 		}
+		dht := map[string]any{"listening": false}
+		if server.dht != nil {
+			dht = server.dht()
+		}
 		return map[string]any{
 			"blobs":       server.store.Count(),
 			"size_bytes":  server.store.Size(),
 			"limit_bytes": server.store.Limit(),
 			"node_id":     hex.EncodeToString(server.nodeID[:]),
 			"serving":     serving,
+			"dht":         dht,
 		}, nil
 
 	case "blob_list":

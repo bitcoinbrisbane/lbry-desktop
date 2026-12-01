@@ -152,6 +152,35 @@ func TestStatusSaysWhetherBlobsAreServed(t *testing.T) {
 	}
 }
 
+func TestStatusSaysWhetherTheDHTIsOn(t *testing.T) {
+	f := newFixture(t, 0)
+	var off struct{ DHT map[string]any }
+	json.Unmarshal(f.call(t, "status", nil).Result, &off)
+	if off.DHT["listening"] != false {
+		t.Fatalf("%v", off.DHT)
+	}
+
+	store := blobstore.New(filepath.Join(t.TempDir(), "blobs"), 0)
+	server := NewServer(store, [48]byte{}, "lbry", "secret", nil)
+	server.SetDHT(func() map[string]any { return map[string]any{"listening": true, "nodes": 12} })
+	on := httptest.NewServer(server.Handler())
+	defer on.Close()
+	request, _ := http.NewRequest("POST", on.URL, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"status"}`))
+	request.SetBasicAuth("lbry", "secret")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var out struct {
+		Result struct{ DHT map[string]any }
+	}
+	json.NewDecoder(response.Body).Decode(&out)
+	if out.Result.DHT["listening"] != true || out.Result.DHT["nodes"] != float64(12) {
+		t.Fatalf("%v", out.Result.DHT)
+	}
+}
+
 func TestBlobListPagesInAStableOrder(t *testing.T) {
 	f := newFixture(t, 0)
 	var all []string
