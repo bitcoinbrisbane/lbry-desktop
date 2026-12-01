@@ -10,10 +10,23 @@ Tracking and the removal checklist: bitcoinbrisbane/lbry-desktop#814.
 | --- | --- |
 | `blobstore/` | #804 (lbry-daemon PR 47) |
 | `nodeid/` | #805 (lbry-daemon PR 48) |
+| `rpc/`, `cmd/seeder/` | #808 (the daemon's own `blob_*` RPCs) |
 
 To remove it: delete this folder, its CI workflow (`.github/workflows/sidecar.yml`) and packaging, remove its start and
 stop from the app, and point the settings UI at the daemon's RPC. The app will reach it through `seeder:*` channels named
 after the daemon's RPCs, so the UI should not change.
+
+## Running it
+
+```
+cd sidecar/seeder && go build -o seeder ./cmd/seeder
+ADMIN_USERNAME=lbry ADMIN_PASSWORD=... ./seeder --blob-dir /path/to/blobfiles --max-bytes 5000000000
+```
+
+It listens on `127.0.0.1:5281` (loopback only, it refuses anything else) and answers JSON-RPC 2.0 over POST with HTTP
+basic auth. It will not start without `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Methods: `status`, `blob_list`
+(`page`, `page_size`), `blob_delete` (`blob_hash`), `blob_clean`, `stop`. Its node ID is kept in `seeder_node_id` next to
+the blob directory, so it never clashes with the daemon's `dht_node_id`.
 
 ```
 cd sidecar/seeder && go test ./... -race

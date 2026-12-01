@@ -190,3 +190,33 @@ func TestHashesListsWhatIsHeld(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestDeleteRemovesTheBlobAndItsFile(t *testing.T) {
+	manager, directory := loaded(t, 0)
+	data := []byte("to delete")
+	manager.Set(hashOf(data), data)
+
+	deleted, err := manager.Delete(hashOf(data))
+	if err != nil || !deleted {
+		t.Fatalf("%v %v", deleted, err)
+	}
+	if manager.Has(hashOf(data)) || manager.Size() != 0 {
+		t.Fatal("still indexed")
+	}
+	if _, err := os.Stat(filepath.Join(directory, hashOf(data))); !os.IsNotExist(err) {
+		t.Fatal("the file is still there")
+	}
+	if deleted, _ := manager.Delete(hashOf(data)); deleted {
+		t.Fatal("deleting a blob that is gone must say so")
+	}
+	if _, err := manager.Delete("../x"); err == nil {
+		t.Fatal("a path was accepted")
+	}
+}
+
+func TestLimitIsWhatWasGiven(t *testing.T) {
+	manager, _ := loaded(t, 123)
+	if manager.Limit() != 123 {
+		t.Fatal(manager.Limit())
+	}
+}
