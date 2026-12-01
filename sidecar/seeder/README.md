@@ -26,7 +26,8 @@ ADMIN_USERNAME=lbry ADMIN_PASSWORD=... ./seeder --blob-dir /path/to/blobfiles --
 It listens on `127.0.0.1:5281` (loopback only, it refuses anything else) and answers JSON-RPC 2.0 over POST with HTTP
 basic auth. It will not start without `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Methods: `status`, `blob_list`
 (`page`, `page_size`), `blob_delete` (`blob_hash`), `blob_clean`, `stop`. Its node ID is kept in `seeder_node_id` next to
-the blob directory, so it never clashes with the daemon's `dht_node_id`.
+the blob directory, so it never clashes with the daemon's `dht_node_id`. With `--exit-with-parent` it quits when its
+standard input closes, which is how it goes when the app that started it crashes.
 
 ```
 cd sidecar/seeder && go test ./... -race

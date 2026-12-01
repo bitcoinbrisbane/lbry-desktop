@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -27,15 +28,16 @@ func main() {
 	blobDir := flag.String("blob-dir", defaultBlobDir, "directory of the blobs")
 	maxBytes := flag.Int64("max-bytes", 0, "most bytes the blobs may use, 0 for no limit")
 	nodeIDFile := flag.String("node-id-file", "", "file of the DHT node ID (default: seeder_node_id next to the blob directory)")
+	exitWithParent := flag.Bool("exit-with-parent", false, "exit when standard input closes, which is when the program that started it is gone")
 	flag.Parse()
 
-	if err := run(*listen, *blobDir, *maxBytes, *nodeIDFile); err != nil {
+	if err := run(*listen, *blobDir, *maxBytes, *nodeIDFile, *exitWithParent); err != nil {
 		fmt.Fprintln(os.Stderr, "seeder:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, blobDir string, maxBytes int64, nodeIDFile string) error {
+func run(listen, blobDir string, maxBytes int64, nodeIDFile string, exitWithParent bool) error {
 	username, password := os.Getenv("ADMIN_USERNAME"), os.Getenv("ADMIN_PASSWORD")
 	if username == "" || password == "" {
 		return errors.New("ADMIN_USERNAME and ADMIN_PASSWORD must be set")
@@ -91,6 +93,14 @@ func run(listen, blobDir string, maxBytes int64, nodeIDFile string) error {
 		case <-stopped:
 		}
 	}()
+	if exitWithParent {
+		// The app keeps our standard input open for as long as it runs. If it crashes the pipe closes, and without
+		// this we would stay behind holding the port.
+		go func() {
+			io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+	}
 	go func() {
 		<-stopped
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
