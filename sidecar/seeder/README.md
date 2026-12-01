@@ -62,6 +62,12 @@ the limit. `blob_unpin` (`sd_hash`) makes a stream's blobs evictable again and d
 pinned streams; `blob_delete` refuses a pinned blob; `status` shows `pinned` and `pinned_bytes`. If the limit is later set
 below the pinned size, the pins win and the store stays over the limit until something is unpinned.
 
+## Peers
+
+`peers` lists, for the app's Peers page, the nodes in the DHT's routing table (at most 200, the most recently heard from
+first) and the peers that have connected for blobs (by address, with connections, blobs and bytes; at most 200 kept in
+memory, never written to disk). Both are for the person who runs the node and go nowhere else.
+
 ## Running it
 
 ```

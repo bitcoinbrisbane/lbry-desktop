@@ -334,3 +334,53 @@ func TestCloseEndsOpenConnectionsAndServe(t *testing.T) {
 		t.Fatal("still accepting after Close")
 	}
 }
+
+func TestClientsListsWhoConnectedAndWhatTheyTook(t *testing.T) {
+	f := start(t, Options{})
+	data := bytes.Repeat([]byte("x"), 3000)
+	hash := f.put(t, data)
+
+	idle := f.connect(t) // connects and asks for nothing
+	_ = idle
+	c := f.connect(t)
+	c.send(t, `{"requested_blob":"`+hash+`"}`)
+	c.reply(t)
+	c.bytes(t, len(data))
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if clients := f.server.Clients(); len(clients) == 1 && clients[0].Blobs == 1 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	clients := f.server.Clients()
+	// Both connections come from 127.0.0.1: one entry, by address and not by port.
+	if len(clients) != 1 || clients[0].Address != "127.0.0.1" || clients[0].Connections != 2 || clients[0].Blobs != 1 || clients[0].Bytes != int64(len(data)) {
+		t.Fatalf("%+v", clients)
+	}
+	if clients[0].LastSeen.Before(clients[0].FirstSeen) {
+		t.Fatalf("%+v", clients[0])
+	}
+}
+
+func TestClientsAreBounded(t *testing.T) {
+	server := NewServer(blobstore.New(t.TempDir(), 0), Options{})
+	for i := 0; i < maxClients+50; i++ {
+		a, b := net.Pipe()
+		// A pipe has no TCP address, so give the note a conn that reports one.
+		server.note(fakeConn{Conn: a, addr: &net.TCPAddr{IP: net.IPv4(10, byte(i/250), byte(i%250), 1), Port: 1}}, true, 0, 0)
+		a.Close()
+		b.Close()
+	}
+	if n := len(server.Clients()); n != maxClients {
+		t.Fatalf("%d clients kept, want %d", n, maxClients)
+	}
+}
+
+type fakeConn struct {
+	net.Conn
+	addr net.Addr
+}
+
+func (c fakeConn) RemoteAddr() net.Addr { return c.addr }

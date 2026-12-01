@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -51,6 +52,7 @@ type Server struct {
 	bytesServed atomic.Int64
 
 	mutex       sync.Mutex
+	clients     map[string]*Client
 	listener    net.Listener
 	connections map[net.Conn]struct{}
 	closed      bool
@@ -70,6 +72,67 @@ func NewServer(store *blobstore.Store, options Options) *Server {
 		requestTimeout: options.RequestTimeout,
 		connections:    map[net.Conn]struct{}{},
 	}
+}
+
+// maxClients bounds the memory of who has connected: the least recent are forgotten.
+const maxClients = 200
+
+// Client is a peer that has connected, for showing to the person who runs this node. It is kept in memory only, by
+// address without the port (which changes every connection).
+type Client struct {
+	Address     string    `json:"address"`
+	Connections int       `json:"connections"`
+	Blobs       int64     `json:"blobs"`
+	Bytes       int64     `json:"bytes"`
+	FirstSeen   time.Time `json:"first_seen"`
+	LastSeen    time.Time `json:"last_seen"`
+}
+
+// note records a connection (blobs and bytes zero) or a served blob from the address.
+func (server *Server) note(conn net.Conn, connected bool, blobs, bytes int64) {
+	tcp, ok := conn.RemoteAddr().(*net.TCPAddr)
+	if !ok {
+		return
+	}
+	address := tcp.IP.String()
+	now := time.Now()
+	server.mutex.Lock()
+	defer server.mutex.Unlock()
+	if server.clients == nil {
+		server.clients = map[string]*Client{}
+	}
+	client, known := server.clients[address]
+	if !known {
+		if len(server.clients) >= maxClients {
+			var oldest string
+			for key, other := range server.clients {
+				if oldest == "" || other.LastSeen.Before(server.clients[oldest].LastSeen) {
+					oldest = key
+				}
+			}
+			delete(server.clients, oldest)
+		}
+		client = &Client{Address: address, FirstSeen: now}
+		server.clients[address] = client
+	}
+	client.LastSeen = now
+	if connected {
+		client.Connections++
+	}
+	client.Blobs += blobs
+	client.Bytes += bytes
+}
+
+// Clients lists the peers that have connected, the most recent first.
+func (server *Server) Clients() []Client {
+	server.mutex.Lock()
+	out := make([]Client, 0, len(server.clients))
+	for _, client := range server.clients {
+		out = append(out, *client)
+	}
+	server.mutex.Unlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].LastSeen.After(out[j].LastSeen) })
+	return out
 }
 
 func (server *Server) Stats() Stats {
@@ -152,6 +215,7 @@ func (server *Server) handle(conn net.Conn) {
 	}()
 	// One peer can send anything, and none of it may stop the program.
 	defer func() { recover() }()
+	server.note(conn, true, 0, 0)
 
 	// Bounds how much is read for one request: the decoder reads ahead, so the budget is restored after each one.
 	limited := &io.LimitedReader{R: conn, N: maxRequestBytes}
@@ -211,6 +275,7 @@ func (server *Server) handle(conn net.Conn) {
 			if _, err := conn.Write(data); err != nil {
 				return
 			}
+			server.note(conn, false, 1, int64(len(data)))
 			server.blobsServed.Add(1)
 			server.bytesServed.Add(int64(len(data)))
 		}

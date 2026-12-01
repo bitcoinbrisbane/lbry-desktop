@@ -593,3 +593,35 @@ func TestCloseIsPromptAndRepeatable(t *testing.T) {
 		t.Fatal("a closed node pinged")
 	}
 }
+
+func TestNodesListsTheRoutingTableNewestFirstAndCapped(t *testing.T) {
+	n := testNet{t: t}
+	seed := n.node()
+	var nodes []*Node
+	for i := 0; i < 4; i++ {
+		node := n.node(seed)
+		nodes = append(nodes, node)
+		if err := node.Bootstrap(context5(t)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last := nodes[3]
+	all := last.Nodes(0)
+	if len(all) < 3 {
+		t.Fatalf("listed %d nodes", len(all))
+	}
+	for i := 1; i < len(all); i++ {
+		if all[i].LastSeen.After(all[i-1].LastSeen) {
+			t.Fatal("not newest first")
+		}
+		if all[i].ID == last.config.ID {
+			t.Fatal("a node listed itself")
+		}
+	}
+	if capped := last.Nodes(2); len(capped) != 2 {
+		t.Fatalf("listed %d, want 2", len(capped))
+	}
+	if all[0].IP == nil || all[0].UDPPort == 0 {
+		t.Fatalf("%+v", all[0])
+	}
+}

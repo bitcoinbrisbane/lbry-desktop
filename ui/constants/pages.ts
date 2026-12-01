@@ -27,6 +27,7 @@ export const HOME = "home";
 export const HELP = "help";
 export const LIBRARY = "library";
 export const LISTS = "lists";
+export const PEERS = "peers";
 export const PLAYLISTS = "playlists";
 export const INVITE = "invite";
 export const DEPRECATED__PUBLISH = "publish";

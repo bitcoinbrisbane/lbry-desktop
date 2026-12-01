@@ -49,6 +49,7 @@ type Server struct {
 	serving  func() map[string]any
 	dht      func() map[string]any
 	pinner   Pinner
+	peers    func() map[string]any
 }
 
 // SetDHT tells status how the DHT node is doing. Without it status says it is not on the DHT.
@@ -59,6 +60,11 @@ func (server *Server) SetDHT(dht func() map[string]any) {
 // SetPinner turns on blob_pin. Without it pinning says seeding is off, because peers are found through the DHT.
 func (server *Server) SetPinner(pinner Pinner) {
 	server.pinner = pinner
+}
+
+// SetPeers tells peers what to list: the nodes the DHT knows and the peers that have connected.
+func (server *Server) SetPeers(peers func() map[string]any) {
+	server.peers = peers
 }
 
 // SetServing tells status how the blob server is doing. Without it status says it is not serving.
@@ -271,6 +277,12 @@ func (server *Server) call(method string, params json.RawMessage) (any, *rpcErro
 
 	case "blob_pinned":
 		return server.store.PinnedStreams(), nil
+
+	case "peers":
+		if server.peers == nil {
+			return map[string]any{"nodes": []any{}, "clients": []any{}}, nil
+		}
+		return server.peers(), nil
 
 	case "blob_pin_list":
 		if server.pinner == nil {

@@ -407,3 +407,24 @@ func TestUnpinAndThePinnedList(t *testing.T) {
 		t.Fatalf("%+v", out.Error)
 	}
 }
+
+func TestPeersIsEmptyWithoutSeedingAndListsWhatItIsGiven(t *testing.T) {
+	f := newFixture(t, 0)
+	var empty struct {
+		Nodes   []any `json:"nodes"`
+		Clients []any `json:"clients"`
+	}
+	json.Unmarshal(f.call(t, "peers", nil).Result, &empty)
+	if empty.Nodes == nil || empty.Clients == nil || len(empty.Nodes) != 0 || len(empty.Clients) != 0 {
+		t.Fatalf("%+v", empty)
+	}
+
+	f.rpc.SetPeers(func() map[string]any {
+		return map[string]any{"nodes": []any{map[string]any{"address": "1.2.3.4:4444"}}, "clients": []any{}}
+	})
+	var full struct{ Nodes []map[string]any }
+	json.Unmarshal(f.call(t, "peers", nil).Result, &full)
+	if len(full.Nodes) != 1 || full.Nodes[0]["address"] != "1.2.3.4:4444" {
+		t.Fatalf("%+v", full)
+	}
+}

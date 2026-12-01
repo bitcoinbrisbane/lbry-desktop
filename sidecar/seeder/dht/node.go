@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -159,6 +160,31 @@ func (node *Node) Close() {
 
 func (node *Node) Stats() Stats {
 	return Stats{Nodes: node.routing.size(), Values: node.values.count(), Announced: node.announced.Load()}
+}
+
+// NodeInfo is a node in the routing table, for showing to the person who runs this one.
+type NodeInfo struct {
+	ID       ID
+	IP       net.IP
+	UDPPort  int
+	LastSeen time.Time
+}
+
+// Nodes is a snapshot of the routing table, the most recently heard from first, at most limit of them.
+func (node *Node) Nodes(limit int) []NodeInfo {
+	node.routing.mutex.Lock()
+	var all []NodeInfo
+	for i := range node.routing.buckets {
+		for _, peer := range node.routing.buckets[i] {
+			all = append(all, NodeInfo{ID: peer.ID, IP: peer.IP, UDPPort: peer.UDPPort, LastSeen: peer.LastSeen})
+		}
+	}
+	node.routing.mutex.Unlock()
+	sort.Slice(all, func(i, j int) bool { return all[i].LastSeen.After(all[j].LastSeen) })
+	if limit > 0 && len(all) > limit {
+		all = all[:limit]
+	}
+	return all
 }
 
 func (node *Node) isClosed() bool {

@@ -230,7 +230,7 @@ describe("registerSeederIpc", () => {
   }
 
   it("registers a channel for each seeder method", () => {
-    expect(Array.from(setup(null).keys()).sort()).toEqual(["seeder:blob_clean", "seeder:blob_delete", "seeder:blob_list", "seeder:blob_pin", "seeder:blob_pin_list", "seeder:blob_pinned", "seeder:blob_unpin", "seeder:status"]);
+    expect(Array.from(setup(null).keys()).sort()).toEqual(["seeder:blob_clean", "seeder:blob_delete", "seeder:blob_list", "seeder:blob_pin", "seeder:blob_pin_list", "seeder:blob_pinned", "seeder:blob_unpin", "seeder:peers", "seeder:status"]);
   });
 
   it("answers { ok: true, result } and passes only the parameters each method knows", async () => {

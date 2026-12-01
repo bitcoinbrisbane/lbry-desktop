@@ -40,6 +40,7 @@ export function registerSeederIpc(ipcMain: IpcHandleRegistry, getClient: () => S
   handle("seeder:blob_pin_list", "blob_pin_list", () => ({}));
   handle("seeder:blob_unpin", "blob_unpin", (params) => ({ sd_hash: params.sd_hash }));
   handle("seeder:blob_pinned", "blob_pinned", () => ({}));
+  handle("seeder:peers", "peers", () => ({}));
 
   // The person's choices, kept by the main process. They are not the seeder's RPCs: the daemon will have its own
   // settings, so these are the part to point at the daemon's settings when it takes over.

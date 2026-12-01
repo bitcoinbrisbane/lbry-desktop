@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -114,6 +116,29 @@ func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen, dhtList
 		})
 	}
 
+	// What the Peers page shows: who has connected for blobs, and the nodes the DHT knows.
+	var dhtNode *dht.Node
+	rpcServer.SetPeers(func() map[string]any {
+		clients := []peer.Client{}
+		if peerServer != nil {
+			clients = peerServer.Clients()
+			if len(clients) > 100 {
+				clients = clients[:100]
+			}
+		}
+		nodes := []map[string]any{}
+		if dhtNode != nil {
+			for _, known := range dhtNode.Nodes(200) {
+				nodes = append(nodes, map[string]any{
+					"id":        hex.EncodeToString(known.ID[:]),
+					"address":   net.JoinHostPort(known.IP.String(), strconv.Itoa(known.UDPPort)),
+					"last_seen": known.LastSeen,
+				})
+			}
+		}
+		return map[string]any{"nodes": nodes, "clients": clients}
+	})
+
 	// Joining the DHT is off unless asked for as well: it makes this node known to the whole network.
 	if dhtListen != "" {
 		var seeds []string
@@ -127,6 +152,7 @@ func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen, dhtList
 			return err
 		}
 		defer node.Close()
+		dhtNode = node
 		fmt.Println("DHT listening on", node.Addr())
 
 		pinner := &pin.Pinner{Store: store, Finder: node, Fetcher: &blobclient.Client{}}

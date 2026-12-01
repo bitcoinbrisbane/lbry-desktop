@@ -13,6 +13,17 @@ export type SeederStatus = {
   dht: { listening?: boolean; connected?: boolean; nodes?: number; announced?: number; [key: string]: unknown };
 };
 
+export type SeederNode = { id: string; address: string; last_seen: string };
+export type SeederClientPeer = {
+  address: string;
+  connections: number;
+  blobs: number;
+  bytes: number;
+  first_seen: string;
+  last_seen: string;
+};
+export type SeederPeers = { nodes: SeederNode[]; clients: SeederClientPeer[] };
+
 export async function seederCall(ipc: IpcInvoker, channel: string, ...args: any[]): Promise<any> {
   const reply = await ipc.invoke(channel, ...args);
   if (reply && reply.ok) return reply.result;
@@ -26,6 +37,7 @@ export const seederApi = (ipc: IpcInvoker) => ({
   setSettings: (patch: { enabled?: boolean; maxBytes?: number }): Promise<SeederSettings> =>
     seederCall(ipc, "seeder:setSettings", patch),
   status: (): Promise<SeederStatus> => seederCall(ipc, "seeder:status"),
+  peers: (): Promise<SeederPeers> => seederCall(ipc, "seeder:peers"),
 });
 
 export type SeederApi = ReturnType<typeof seederApi>;

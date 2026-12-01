@@ -98,6 +98,13 @@ function SideNavigation(props: Props) {
     icon: ICONS.PURCHASED,
   } as const;
 
+  // The seeder's nodes and peers: only the desktop app has a seeder.
+  const PEERS = {
+    title: "Peers",
+    link: `/$/${PAGES.PEERS}`,
+    icon: ICONS.GLOBE,
+  } as const;
+
   const NOTIFICATIONS = {
     title: "Notifications",
     link: `/$/${PAGES.NOTIFICATIONS}`,
@@ -420,6 +427,7 @@ function SideNavigation(props: Props) {
               {getLink(DISCOVER)}
               {getLink(LIBRARY)}
               {getLink(PLAYLISTS)}
+              {!IS_WEB && getLink(PEERS)}
             </ul>
             <ul className="navigation-links--absolute mobile-only">
               {email && MOBILE_LINKS.map((linkProps) => getLink(linkProps))}

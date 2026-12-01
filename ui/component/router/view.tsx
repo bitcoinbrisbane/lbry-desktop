@@ -40,6 +40,7 @@ import DiscoverPage from "page/discover";
 import FileListPublished from "page/fileListPublished";
 import HelpPage from "page/help";
 import LibraryPage from "page/library";
+import PeersPage from "page/peers";
 import ListBlockedPage from "page/listBlocked";
 import ListsPage from "page/lists";
 import PlaylistsPage from "page/playlists";
@@ -255,6 +256,7 @@ function AppRouter(props: Props) {
       <Route path={`/$/${PAGES.SEARCH}`} exact component={SearchPage} />
       <Route path={`/$/${PAGES.TOP}`} exact component={TopPage} />
       <Route path={`/$/${PAGES.SETTINGS}`} exact component={SettingsPage} />
+      <Route path={`/$/${PAGES.PEERS}`} exact component={PeersPage} />
       <Route path={`/$/${PAGES.REPORT_CONTENT}`} exact component={ReportContentPage} />
       <Route {...props} path={`/$/${PAGES.LIST}/:collectionId`} component={CollectionPage} />
 
