@@ -31,11 +31,11 @@ export function updateQueryParam(uri: string, key: string, value: string) {
 }
 
 export const getSearchQueryString = (query: string, options: any = {}) => {
-  // @ts-expect-error - TS2339 - Property 'length' does not exist on type 'unknown'.
-  const isSurroundedByQuotes = (str: unknown) => str[0] === '"' && str[str.length - 1] === '"';
+  // Checked on the text as typed: once encoded, a quote is %22 and would never match. A lone quote is not a pair.
+  const isSurroundedByQuotes = (str: string) => str.length >= 2 && str[0] === '"' && str[str.length - 1] === '"';
   const encodedQuery = encodeURIComponent(query);
   const queryParams = [
-    options.exact && !isSurroundedByQuotes(encodedQuery) ? `s="${encodedQuery}"` : `s=${encodedQuery}`,
+    options.exact && !isSurroundedByQuotes(query) ? `s="${encodedQuery}"` : `s=${encodedQuery}`,
     `size=${options.size || DEFAULT_SEARCH_SIZE}`,
     `from=${options.from || DEFAULT_SEARCH_RESULT_FROM}`,
   ];

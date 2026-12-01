@@ -49,10 +49,21 @@ describe("getSearchQueryString", () => {
     expect(getSearchQueryString("cats", { exact: true })).toBe('s="cats"&size=20&from=0');
   });
 
-  // Known bug: the "already in quotes" check runs on the encoded text, where a quote is %22, so a query that
-  // is already quoted is wrapped again. This is the intended behaviour; `failing` flags when it gets fixed.
-  it.failing("does not wrap a query that is already in quotes", () => {
+  it("does not wrap a query that is already in quotes", () => {
     expect(getSearchQueryString('"cats"', { exact: true })).toBe("s=%22cats%22&size=20&from=0");
+    expect(getSearchQueryString('"cats and dogs"', { exact: true })).toBe("s=%22cats%20and%20dogs%22&size=20&from=0");
+  });
+
+  it("still wraps an exact query that is not in quotes, or has only one quote", () => {
+    expect(getSearchQueryString("cats", { exact: true })).toBe('s="cats"&size=20&from=0');
+    expect(getSearchQueryString('"cats', { exact: true })).toBe('s="%22cats"&size=20&from=0');
+    expect(getSearchQueryString('cats"', { exact: true })).toBe('s="cats%22"&size=20&from=0');
+    expect(getSearchQueryString('"', { exact: true })).toBe('s="%22"&size=20&from=0');
+    expect(getSearchQueryString("", { exact: true })).toBe('s=""&size=20&from=0');
+  });
+
+  it("leaves a quoted query alone when the search is not exact", () => {
+    expect(getSearchQueryString('"cats"')).toBe("s=%22cats%22&size=20&from=0");
   });
 
   it("adds the user's filters only for a search that is not in the background", () => {
