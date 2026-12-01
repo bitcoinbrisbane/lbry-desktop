@@ -54,6 +54,7 @@ export default function PeersPage(props: Props) {
 
   let notice: React.ReactNode = null;
   if (failed) notice = __("The seeder did not answer.");
+  else if (settings && (settings.disabled || settings.forcedOff)) notice = __("The seeder is turned off.");
   else if (settings && !settings.running) notice = __("The seeder is not running.");
   else if (settings && !settings.enabled)
     notice = (

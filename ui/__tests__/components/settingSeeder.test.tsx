@@ -65,7 +65,8 @@ const status = (extra: any = {}) => ({
   ...extra,
 });
 
-function makeApi(settings: any, overrides: any = {}): any {
+function makeApi(given: any, overrides: any = {}): any {
+  const settings = { disabled: false, forcedOff: false, ...given };
   return {
     getSettings: jest.fn().mockResolvedValue(settings),
     status: jest.fn().mockResolvedValue(status()),
@@ -204,5 +205,41 @@ describe("SettingSeeder", () => {
       )
     );
     expect(screen.queryByText(/reached you|Reachable from outside|reached TCP|reached UDP/)).toBeNull();
+  });
+
+  it("offers to turn the seeder off completely, and saves it", async () => {
+    const api = makeApi({ enabled: true, maxBytes: 5 * GIB, disabled: false, forcedOff: false, running: true });
+    await renderIt(api);
+    const toggle = screen.getByTestId("seeder_disabled") as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(api.setSettings).toHaveBeenCalledWith({ disabled: true }));
+  });
+
+  it("tells the rest of the app when the setting changes", async () => {
+    const heard = jest.fn();
+    window.addEventListener("seeder-settings-changed", heard);
+    const api = makeApi({ enabled: true, maxBytes: 5 * GIB, disabled: false, forcedOff: false, running: true });
+    await renderIt(api);
+    fireEvent.click(screen.getByTestId("seeder_disabled"));
+    await waitFor(() => expect(heard).toHaveBeenCalled());
+    window.removeEventListener("seeder-settings-changed", heard);
+  });
+
+  it("shows only the way back while it is turned off", async () => {
+    await renderIt(makeApi({ enabled: true, maxBytes: 5 * GIB, disabled: true, forcedOff: false, running: false }));
+    expect((screen.getByTestId("seeder_disabled") as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByTestId("seeder_enabled")).toBeNull();
+    expect(screen.queryByTestId("seeder_max_gb")).toBeNull();
+    expect(screen.queryByText("Nothing yet.")).toBeNull();
+  });
+
+  it("says when it is turned off by LBRY_NO_SEEDER, and cannot be changed", async () => {
+    await renderIt(makeApi({ enabled: false, maxBytes: 5 * GIB, disabled: false, forcedOff: true, running: false }));
+    expect(screen.getByText(/LBRY_NO_SEEDER/)).toBeTruthy();
+    const toggle = screen.getByTestId("seeder_disabled") as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(true);
+    expect(screen.queryByTestId("seeder_enabled")).toBeNull();
   });
 });

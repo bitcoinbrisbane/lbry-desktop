@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import * as PAGES from "constants/pages";
 import * as ICONS from "constants/icons";
 import * as KEYCODES from "constants/keycodes";
+import useSeederAvailable from "effects/use-seeder-available";
 import React from "react";
 import Button from "component/button";
 import classnames from "classnames";
@@ -65,6 +66,9 @@ function SideNavigation(props: Props) {
   const {
     location: { pathname },
   } = useHistory();
+
+  // The Peers page is the seeder's: not shown when the seeder is turned off.
+  const seederAvailable = useSeederAvailable();
 
   const HOME = {
     title: "Home",
@@ -427,7 +431,7 @@ function SideNavigation(props: Props) {
               {getLink(DISCOVER)}
               {getLink(LIBRARY)}
               {getLink(PLAYLISTS)}
-              {!IS_WEB && getLink(PEERS)}
+              {!IS_WEB && seederAvailable && getLink(PEERS)}
             </ul>
             <ul className="navigation-links--absolute mobile-only">
               {email && MOBILE_LINKS.map((linkProps) => getLink(linkProps))}

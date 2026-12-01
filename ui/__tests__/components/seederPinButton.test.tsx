@@ -56,6 +56,15 @@ describe("SeederPinButton", () => {
     expect(noClaim.container.textContent).toBe("");
   });
 
+  it("is not shown when the seeder is turned off (it is not running then)", async () => {
+    const api = makeApi({ running: false });
+    api.getSettings = jest
+      .fn()
+      .mockResolvedValue({ enabled: true, maxBytes: 1, running: false, disabled: true, forcedOff: false });
+    const view = await renderIt(api);
+    expect(view.container.textContent).toBe("");
+  });
+
   it("is disabled, and says why, while seeding is off", async () => {
     const api = makeApi({ enabled: false });
     await renderIt(api);
