@@ -123,6 +123,35 @@ func TestStatusReportsTheStoreAndTheNodeID(t *testing.T) {
 	}
 }
 
+func TestStatusSaysWhetherBlobsAreServed(t *testing.T) {
+	f := newFixture(t, 0)
+	var off struct{ Serving map[string]any }
+	json.Unmarshal(f.call(t, "status", nil).Result, &off)
+	if off.Serving["listening"] != false {
+		t.Fatalf("%v", off.Serving)
+	}
+
+	store := blobstore.New(filepath.Join(t.TempDir(), "blobs"), 0)
+	server := NewServer(store, [48]byte{}, "lbry", "secret", nil)
+	server.SetServing(func() map[string]any { return map[string]any{"listening": true, "blobs_served": 3} })
+	on := httptest.NewServer(server.Handler())
+	defer on.Close()
+	request, _ := http.NewRequest("POST", on.URL, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"status"}`))
+	request.SetBasicAuth("lbry", "secret")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var out struct {
+		Result struct{ Serving map[string]any }
+	}
+	json.NewDecoder(response.Body).Decode(&out)
+	if out.Result.Serving["listening"] != true || out.Result.Serving["blobs_served"] != float64(3) {
+		t.Fatalf("%v", out.Result.Serving)
+	}
+}
+
 func TestBlobListPagesInAStableOrder(t *testing.T) {
 	f := newFixture(t, 0)
 	var all []string

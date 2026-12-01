@@ -1,0 +1,329 @@
+// TEMPORARY: goes with sidecar/seeder, see bitcoinbrisbane/lbry-desktop#814.
+package peer
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/sha512"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"lbry/seeder/blobstore"
+)
+
+func hashOf(data []byte) string {
+	sum := sha512.Sum384(data)
+	return hex.EncodeToString(sum[:])
+}
+
+type fixture struct {
+	server  *Server
+	store   *blobstore.Store
+	address string
+}
+
+func start(t *testing.T, options Options) *fixture {
+	t.Helper()
+	store := blobstore.New(filepath.Join(t.TempDir(), "blobfiles"), 0)
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(store, options)
+	done := make(chan struct{})
+	go func() {
+		server.Serve(listener)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		server.Close()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Error("Serve did not return after Close")
+		}
+	})
+	return &fixture{server: server, store: store, address: listener.Addr().String()}
+}
+
+func (f *fixture) put(t *testing.T, data []byte) string {
+	t.Helper()
+	hash := hashOf(data)
+	if err := f.store.Set(hash, data); err != nil {
+		t.Fatal(err)
+	}
+	return hash
+}
+
+// A peer: it writes JSON and reads a JSON answer, then raw bytes when a blob is coming.
+type client struct {
+	conn    net.Conn
+	reader  *bufio.Reader
+	decoder *json.Decoder
+}
+
+func (f *fixture) connect(t *testing.T) *client {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", f.address, 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	reader := bufio.NewReader(conn)
+	return &client{conn: conn, reader: reader, decoder: json.NewDecoder(reader)}
+}
+
+func (c *client) send(t *testing.T, raw string) {
+	t.Helper()
+	c.conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	if _, err := c.conn.Write([]byte(raw)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (c *client) reply(t *testing.T) map[string]any {
+	t.Helper()
+	c.conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	var out map[string]any
+	if err := c.decoder.Decode(&out); err != nil {
+		t.Fatalf("reading a reply: %v", err)
+	}
+	return out
+}
+
+// bytes reads the raw blob that follows a reply: the decoder has buffered some of it already.
+func (c *client) bytes(t *testing.T, length int) []byte {
+	t.Helper()
+	data := make([]byte, length)
+	c.conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := io.ReadFull(io.MultiReader(c.decoder.Buffered(), c.reader), data); err != nil {
+		t.Fatalf("reading blob bytes: %v", err)
+	}
+	return data
+}
+
+// closed tells whether the server has hung up.
+func (c *client) closed() bool {
+	c.conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, err := c.reader.ReadByte()
+	return err == io.EOF || (err != nil && !isTimeout(err))
+}
+
+func isTimeout(err error) bool {
+	netErr, ok := err.(net.Error)
+	return ok && netErr.Timeout()
+}
+
+func TestAvailableBlobsAndThePaymentRate(t *testing.T) {
+	f := start(t, Options{})
+	held := f.put(t, []byte("held blob"))
+	missing := hashOf([]byte("not held"))
+
+	c := f.connect(t)
+	c.send(t, `{"requested_blobs":["`+held+`","`+missing+`","not a hash"],"blob_data_payment_rate":0.0}`)
+	reply := c.reply(t)
+
+	available, _ := reply["available_blobs"].([]any)
+	if len(available) != 1 || available[0] != held {
+		t.Fatalf("available: %v", reply["available_blobs"])
+	}
+	if reply["blob_data_payment_rate"] != "RATE_ACCEPTED" {
+		t.Fatalf("rate: %v", reply["blob_data_payment_rate"])
+	}
+}
+
+func TestNothingAvailableIsAnEmptyListNotMissing(t *testing.T) {
+	f := start(t, Options{})
+	c := f.connect(t)
+	c.send(t, `{"requested_blobs":["`+hashOf([]byte("x"))+`"]}`)
+	reply := c.reply(t)
+	list, ok := reply["available_blobs"].([]any)
+	if !ok || len(list) != 0 {
+		t.Fatalf("%v", reply)
+	}
+}
+
+func TestDownloadsABlobAsJSONThenRawBytes(t *testing.T) {
+	f := start(t, Options{})
+	data := bytes.Repeat([]byte("blob data "), 5000)
+	hash := f.put(t, data)
+
+	c := f.connect(t)
+	c.send(t, `{"requested_blob":"`+hash+`"}`)
+	reply := c.reply(t)
+	incoming, _ := reply["incoming_blob"].(map[string]any)
+	if incoming["blob_hash"] != hash || int(incoming["length"].(float64)) != len(data) {
+		t.Fatalf("%v", reply)
+	}
+	got := c.bytes(t, len(data))
+	if hashOf(got) != hash {
+		t.Fatal("the bytes do not match the hash")
+	}
+	if stats := f.server.Stats(); stats.BlobsServed != 1 || stats.BytesServed != int64(len(data)) {
+		t.Fatalf("%+v", stats)
+	}
+}
+
+// The raw blob must follow the JSON with nothing between: a reader that counts bytes takes any newline for blob data.
+func TestNothingSeparatesTheJSONFromTheBlobBytes(t *testing.T) {
+	f := start(t, Options{})
+	data := []byte("exact bytes")
+	hash := f.put(t, data)
+
+	c := f.connect(t)
+	c.send(t, `{"requested_blob":"`+hash+`"}`)
+	c.conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	var wire []byte
+	buffer := make([]byte, 4096)
+	for !bytes.HasSuffix(wire, data) {
+		n, err := c.conn.Read(buffer)
+		wire = append(wire, buffer[:n]...)
+		if err != nil {
+			break
+		}
+	}
+	end := bytes.LastIndexByte(wire[:len(wire)-len(data)], '}')
+	if end < 0 || !bytes.Equal(wire[end+1:], data) {
+		t.Fatalf("between the JSON and the blob: %q", wire[end+1:])
+	}
+}
+
+func TestTwoRequestsInOneWriteAreBothAnswered(t *testing.T) {
+	f := start(t, Options{})
+	a := f.put(t, []byte("first"))
+	b := f.put(t, []byte("second"))
+
+	c := f.connect(t)
+	c.send(t, `{"requested_blob":"`+a+`"}{"requested_blob":"`+b+`"}`)
+	for _, want := range []string{"first", "second"} {
+		reply := c.reply(t)
+		length := int(reply["incoming_blob"].(map[string]any)["length"].(float64))
+		if got := string(c.bytes(t, length)); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+}
+
+func TestABlobNotHeldIsAnErrorAndTheConnectionStaysUsable(t *testing.T) {
+	f := start(t, Options{})
+	held := f.put(t, []byte("held"))
+	c := f.connect(t)
+
+	for _, hash := range []string{hashOf([]byte("not held")), "../../etc/passwd", "ABC"} {
+		c.send(t, `{"requested_blob":"`+hash+`"}`)
+		incoming, _ := c.reply(t)["incoming_blob"].(map[string]any)
+		if incoming["error"] != "Blob not found." || incoming["length"] != nil {
+			t.Fatalf("%q: %v", hash, incoming)
+		}
+	}
+	c.send(t, `{"requested_blobs":["`+held+`"]}`)
+	if list := c.reply(t)["available_blobs"].([]any); len(list) != 1 {
+		t.Fatal("the connection stopped working")
+	}
+	if f.server.Stats().BlobsServed != 0 {
+		t.Fatal("something was served that is not held")
+	}
+}
+
+// What the Python daemon's panics were made of: each of these must close the connection and leave the server up.
+func TestBadRequestsCloseTheConnectionAndNeverStopTheServer(t *testing.T) {
+	f := start(t, Options{})
+	hash := f.put(t, []byte("held"))
+	tooMany := `{"requested_blobs":["` + strings.Repeat(hash+`","`, maxHashesPerRequest) + hash + `"]}`
+
+	for name, raw := range map[string]string{
+		"not JSON":             `this is not json`,
+		"a JSON array":         `[1,2,3]`,
+		"a number":             "5\n",
+		"blobs not a list":     `{"requested_blobs":"abc"}`,
+		"blobs of numbers":     `{"requested_blobs":[1,2]}`,
+		"blob not a string":    `{"requested_blob":5}`,
+		"rate not a number":    `{"blob_data_payment_rate":"free"}`,
+		"half a request":       `{"requested_blobs":[`,
+		"too many hashes":      tooMany,
+		"an oversized request": `{"requested_blob":"` + strings.Repeat("a", maxRequestBytes+10) + `"}`,
+	} {
+		c := f.connect(t)
+		// Half a request has no end; close our side so the server sees the end of the data.
+		c.send(t, raw)
+		if tcp, ok := c.conn.(*net.TCPConn); ok && name == "half a request" {
+			tcp.CloseWrite()
+		}
+		if !c.closed() {
+			t.Errorf("%s: the connection stayed open", name)
+		}
+	}
+
+	// Still up, and still serving.
+	c := f.connect(t)
+	c.send(t, `{"requested_blobs":["`+hash+`"]}`)
+	if list := c.reply(t)["available_blobs"].([]any); len(list) != 1 {
+		t.Fatal("the server stopped serving")
+	}
+}
+
+func TestConnectionsAreCapped(t *testing.T) {
+	f := start(t, Options{MaxConnections: 2})
+	first := f.connect(t)
+	second := f.connect(t)
+	// Make sure the server has both before the third arrives.
+	first.send(t, `{"requested_blobs":[]}`)
+	first.reply(t)
+	second.send(t, `{"requested_blobs":[]}`)
+	second.reply(t)
+
+	third := f.connect(t)
+	if !third.closed() {
+		t.Fatal("a third connection was kept")
+	}
+	// A place frees up when one leaves.
+	first.conn.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	for f.server.Stats().Connections > 1 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	fourth := f.connect(t)
+	fourth.send(t, `{"requested_blobs":[]}`)
+	fourth.reply(t)
+}
+
+func TestAnIdleConnectionIsClosed(t *testing.T) {
+	f := start(t, Options{RequestTimeout: 100 * time.Millisecond})
+	c := f.connect(t)
+	if !c.closed() {
+		t.Fatal("an idle connection was kept")
+	}
+}
+
+func TestAHalfSentRequestIsClosedAfterTheTimeout(t *testing.T) {
+	f := start(t, Options{RequestTimeout: 100 * time.Millisecond})
+	c := f.connect(t)
+	c.send(t, `{"requested_blob":"`)
+	if !c.closed() {
+		t.Fatal("a stalled request kept the connection")
+	}
+}
+
+func TestCloseEndsOpenConnectionsAndServe(t *testing.T) {
+	f := start(t, Options{})
+	c := f.connect(t)
+	c.send(t, `{"requested_blobs":[]}`)
+	c.reply(t)
+
+	f.server.Close()
+	if !c.closed() {
+		t.Fatal("Close left a connection open")
+	}
+	if _, err := net.DialTimeout("tcp", f.address, 500*time.Millisecond); err == nil {
+		t.Fatal("still accepting after Close")
+	}
+}

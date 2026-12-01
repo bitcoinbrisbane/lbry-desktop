@@ -36,6 +36,12 @@ type Server struct {
 	username [sha256.Size]byte // hashed, so comparing them takes the same time whatever their length
 	password [sha256.Size]byte
 	stop     func()
+	serving  func() map[string]any
+}
+
+// SetServing tells status how the blob server is doing. Without it status says it is not serving.
+func (server *Server) SetServing(serving func() map[string]any) {
+	server.serving = serving
 }
 
 // NewServer makes a server. Credentials are required: an empty username or password would let anyone in. stop is
@@ -135,11 +141,16 @@ func reply(w http.ResponseWriter, out response) {
 func (server *Server) call(method string, params json.RawMessage) (any, *rpcError) {
 	switch method {
 	case "status":
+		serving := map[string]any{"listening": false}
+		if server.serving != nil {
+			serving = server.serving()
+		}
 		return map[string]any{
 			"blobs":       server.store.Count(),
 			"size_bytes":  server.store.Size(),
 			"limit_bytes": server.store.Limit(),
 			"node_id":     hex.EncodeToString(server.nodeID[:]),
+			"serving":     serving,
 		}, nil
 
 	case "blob_list":

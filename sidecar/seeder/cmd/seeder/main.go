@@ -19,6 +19,7 @@ import (
 
 	"lbry/seeder/blobstore"
 	"lbry/seeder/nodeid"
+	"lbry/seeder/peer"
 	"lbry/seeder/rpc"
 )
 
@@ -28,16 +29,17 @@ func main() {
 	blobDir := flag.String("blob-dir", defaultBlobDir, "directory of the blobs")
 	maxBytes := flag.Int64("max-bytes", 0, "most bytes the blobs may use, 0 for no limit")
 	nodeIDFile := flag.String("node-id-file", "", "file of the DHT node ID (default: seeder_node_id next to the blob directory)")
+	blobListen := flag.String("blob-listen", "", "address to serve blobs to other nodes on, for example 0.0.0.0:3334. Off unless set, because it opens the port to the internet")
 	exitWithParent := flag.Bool("exit-with-parent", false, "exit when standard input closes, which is when the program that started it is gone")
 	flag.Parse()
 
-	if err := run(*listen, *blobDir, *maxBytes, *nodeIDFile, *exitWithParent); err != nil {
+	if err := run(*listen, *blobDir, *maxBytes, *nodeIDFile, *blobListen, *exitWithParent); err != nil {
 		fmt.Fprintln(os.Stderr, "seeder:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, blobDir string, maxBytes int64, nodeIDFile string, exitWithParent bool) error {
+func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen string, exitWithParent bool) error {
 	username, password := os.Getenv("ADMIN_USERNAME"), os.Getenv("ADMIN_PASSWORD")
 	if username == "" || password == "" {
 		return errors.New("ADMIN_USERNAME and ADMIN_PASSWORD must be set")
@@ -71,9 +73,34 @@ func run(listen, blobDir string, maxBytes int64, nodeIDFile string, exitWithPare
 	stopped := make(chan struct{})
 	var once sync.Once
 	stop := func() { once.Do(func() { close(stopped) }) }
+	rpcServer := rpc.NewServer(store, id, username, password, stop)
+
+	// Serving blobs to other nodes is off unless asked for: it opens a port to the internet.
+	var peerServer *peer.Server
+	if blobListen != "" {
+		blobListener, err := net.Listen("tcp", blobListen)
+		if err != nil {
+			return fmt.Errorf("--blob-listen: %w", err)
+		}
+		peerServer = peer.NewServer(store, peer.Options{})
+		go peerServer.Serve(blobListener)
+		defer peerServer.Close()
+		fmt.Println("Serving blobs on", blobListener.Addr())
+		rpcServer.SetServing(func() map[string]any {
+			stats := peerServer.Stats()
+			return map[string]any{
+				"listening":    true,
+				"address":      blobListener.Addr().String(),
+				"connections":  stats.Connections,
+				"blobs_served": stats.BlobsServed,
+				"bytes_served": stats.BytesServed,
+			}
+		})
+	}
+
 	server := &http.Server{
 		Addr:              listen,
-		Handler:           rpc.NewServer(store, id, username, password, stop).Handler(),
+		Handler:           rpcServer.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,

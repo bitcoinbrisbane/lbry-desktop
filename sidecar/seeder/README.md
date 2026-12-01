@@ -11,6 +11,7 @@ Tracking and the removal checklist: bitcoinbrisbane/lbry-desktop#814.
 | `blobstore/` | #804 (lbry-daemon PR 47) |
 | `nodeid/` | #805 (lbry-daemon PR 48) |
 | `rpc/`, `cmd/seeder/` | #808 (the daemon's own `blob_*` RPCs) |
+| `peer/` | the daemon's blob server, once #826 is fixed there |
 
 To remove it: delete this folder, its CI workflow (`.github/workflows/sidecar.yml`) and packaging, remove its start and
 stop from the app, and point the settings UI at the daemon's RPC. The app will reach it through `seeder:*` channels named
@@ -21,6 +22,12 @@ after the daemon's RPCs, so the UI should not change.
 `yarn build:seeder` (also run by `yarn`) builds it into `static/daemon/seeder`, next to `lbrynet`, and packaging ships it
 from there. Without Go it is skipped and the app runs without a seeder; CI builds it with `--require`, so a release always
 has it. See `build/buildSeeder.js`.
+
+## Serving blobs to other nodes
+
+`--blob-listen 0.0.0.0:3334` serves the blobs it holds in the blob exchange protocol (disk only, it never fetches for a
+peer). It is **off unless set**, because it opens a port to the internet; the app does not set it yet. `status` shows
+whether it is serving and how much it has served.
 
 ## Running it
 
