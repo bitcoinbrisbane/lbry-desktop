@@ -35,6 +35,9 @@ export function registerSeederIpc(ipcMain: IpcHandleRegistry, getClient: () => S
   handle("seeder:blob_list", "blob_list", (params) => ({ page: params.page, page_size: params.page_size }));
   handle("seeder:blob_delete", "blob_delete", (params) => ({ blob_hash: params.blob_hash }));
   handle("seeder:blob_clean", "blob_clean", () => ({}));
+  // Pinning names a stream by its sd_hash. The renderer cannot name peers to fetch from: the seeder finds them.
+  handle("seeder:blob_pin", "blob_pin", (params) => ({ sd_hash: params.sd_hash }));
+  handle("seeder:blob_pin_list", "blob_pin_list", () => ({}));
 
   // The person's choices, kept by the main process. They are not the seeder's RPCs: the daemon will have its own
   // settings, so these are the part to point at the daemon's settings when it takes over.

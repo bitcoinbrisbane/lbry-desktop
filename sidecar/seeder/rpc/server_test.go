@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"lbry/seeder/blobstore"
+	"lbry/seeder/pin"
 )
 
 func hashOf(data []byte) string {
@@ -24,6 +25,7 @@ func hashOf(data []byte) string {
 
 type fixture struct {
 	server  *httptest.Server
+	rpc     *Server
 	store   *blobstore.Store
 	stopped chan struct{}
 }
@@ -37,7 +39,8 @@ func newFixture(t *testing.T, maxBytes int64) *fixture {
 	f := &fixture{store: store, stopped: make(chan struct{}, 1)}
 	var id [48]byte
 	id[0] = 0xab
-	f.server = httptest.NewServer(NewServer(store, id, "lbry", "secret", func() { f.stopped <- struct{}{} }).Handler())
+	f.rpc = NewServer(store, id, "lbry", "secret", func() { f.stopped <- struct{}{} })
+	f.server = httptest.NewServer(f.rpc.Handler())
 	t.Cleanup(f.server.Close)
 	return f
 }
@@ -288,5 +291,78 @@ func TestStopAnswersThenStops(t *testing.T) {
 	case <-f.stopped:
 	case <-time.After(2 * time.Second):
 		t.Fatal("stop was not called")
+	}
+}
+
+type fakePinner struct {
+	started []string
+	hints   [][]string
+	err     error
+}
+
+func (p *fakePinner) Start(sdHash string, hints []string) (pin.Job, error) {
+	if p.err != nil {
+		return pin.Job{}, p.err
+	}
+	p.started = append(p.started, sdHash)
+	p.hints = append(p.hints, hints)
+	return pin.Job{SDHash: sdHash, State: "running"}, nil
+}
+
+func (p *fakePinner) List() []pin.Job {
+	var jobs []pin.Job
+	for _, hash := range p.started {
+		jobs = append(jobs, pin.Job{SDHash: hash, State: "running"})
+	}
+	return jobs
+}
+
+func TestPinningSaysSeedingIsOffWithoutAPinner(t *testing.T) {
+	f := newFixture(t, 0)
+	out := f.call(t, "blob_pin", map[string]any{"sd_hash": strings.Repeat("a", 96)})
+	if out.Error == nil || out.Error.Code != codeNotSeeding {
+		t.Fatalf("%+v", out.Error)
+	}
+	var list []any
+	if out := f.call(t, "blob_pin_list", nil); out.Error != nil || json.Unmarshal(out.Result, &list) != nil || len(list) != 0 {
+		t.Fatalf("%+v %s", out.Error, out.Result)
+	}
+}
+
+func TestPinningStartsAJobAndListsIt(t *testing.T) {
+	f := newFixture(t, 0)
+	pinner := &fakePinner{}
+	f.rpc.SetPinner(pinner)
+	hash := strings.Repeat("b", 96)
+
+	out := f.call(t, "blob_pin", map[string]any{"sd_hash": hash, "peers": []string{"127.0.0.1:3334"}})
+	if out.Error != nil {
+		t.Fatalf("%+v", out.Error)
+	}
+	var job pin.Job
+	json.Unmarshal(out.Result, &job)
+	if job.SDHash != hash || job.State != "running" || len(pinner.hints[0]) != 1 {
+		t.Fatalf("%+v %v", job, pinner.hints)
+	}
+	var list []pin.Job
+	json.Unmarshal(f.call(t, "blob_pin_list", nil).Result, &list)
+	if len(list) != 1 || list[0].SDHash != hash {
+		t.Fatalf("%+v", list)
+	}
+}
+
+func TestPinningRefusesWhatThePinnerRefuses(t *testing.T) {
+	f := newFixture(t, 0)
+	pinner := &fakePinner{err: pin.ErrInvalidHash}
+	f.rpc.SetPinner(pinner)
+	if out := f.call(t, "blob_pin", map[string]any{"sd_hash": "bad"}); out.Error == nil || out.Error.Code != codeInvalidParams {
+		t.Fatalf("%+v", out.Error)
+	}
+	pinner.err = pin.ErrTooMany
+	if out := f.call(t, "blob_pin", map[string]any{"sd_hash": strings.Repeat("a", 96)}); out.Error == nil || out.Error.Code != codeNotSeeding {
+		t.Fatalf("%+v", out.Error)
+	}
+	if out := f.call(t, "blob_pin", map[string]any{"sd_hash": 5}); out.Error == nil || out.Error.Code != codeInvalidParams {
+		t.Fatalf("%+v", out.Error)
 	}
 }

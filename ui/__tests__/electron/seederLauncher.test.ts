@@ -230,7 +230,7 @@ describe("registerSeederIpc", () => {
   }
 
   it("registers a channel for each seeder method", () => {
-    expect(Array.from(setup(null).keys()).sort()).toEqual(["seeder:blob_clean", "seeder:blob_delete", "seeder:blob_list", "seeder:status"]);
+    expect(Array.from(setup(null).keys()).sort()).toEqual(["seeder:blob_clean", "seeder:blob_delete", "seeder:blob_list", "seeder:blob_pin", "seeder:blob_pin_list", "seeder:status"]);
   });
 
   it("answers { ok: true, result } and passes only the parameters each method knows", async () => {
@@ -244,6 +244,15 @@ describe("registerSeederIpc", () => {
     expect(client.call).toHaveBeenLastCalledWith("blob_delete", { blob_hash: "ab" });
     await handlers.get("seeder:status")!({}, { sneaky: true });
     expect(client.call).toHaveBeenLastCalledWith("status", {});
+  });
+
+  it("pins by sd_hash only: the renderer cannot name the peers to fetch from", async () => {
+    const client = { call: jest.fn().mockResolvedValue({ state: "running" }) } as any;
+    const handlers = setup(client);
+    await handlers.get("seeder:blob_pin")!({}, { sd_hash: "ab", peers: ["10.0.0.1:80"], other: 1 });
+    expect(client.call).toHaveBeenLastCalledWith("blob_pin", { sd_hash: "ab" });
+    await handlers.get("seeder:blob_pin_list")!({}, { page: 3 });
+    expect(client.call).toHaveBeenLastCalledWith("blob_pin_list", {});
   });
 
   it("answers { ok: false } with the error's name and message, since the class is lost over IPC", async () => {

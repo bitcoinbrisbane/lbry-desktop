@@ -19,10 +19,12 @@ import (
 	"time"
 
 	"lbry/seeder/announce"
+	"lbry/seeder/blobclient"
 	"lbry/seeder/blobstore"
 	"lbry/seeder/dht"
 	"lbry/seeder/nodeid"
 	"lbry/seeder/peer"
+	"lbry/seeder/pin"
 	"lbry/seeder/rpc"
 )
 
@@ -124,6 +126,10 @@ func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen, dhtList
 		}
 		defer node.Close()
 		fmt.Println("DHT listening on", node.Addr())
+
+		pinner := &pin.Pinner{Store: store, Finder: node, Fetcher: &blobclient.Client{}}
+		defer pinner.Close()
+		rpcServer.SetPinner(pinner)
 
 		announcer := &announce.Announcer{Node: node, Store: store, TCPPort: blobPort}
 		announcing, stopAnnouncing := context.WithCancel(context.Background())

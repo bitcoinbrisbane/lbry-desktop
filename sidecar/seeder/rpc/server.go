@@ -7,11 +7,13 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"sort"
 
 	"lbry/seeder/blobstore"
+	"lbry/seeder/pin"
 )
 
 const (
@@ -27,7 +29,15 @@ const (
 	codeMethodNotFound = -32601
 	codeInvalidParams  = -32602
 	codeInternal       = -32603
+	codeNotSeeding     = -32000 // the request is fine, but the seeder cannot do it now
 )
+
+// Pinner starts and reports on pins. The pin package's Pinner is one; it is an interface so the server can be
+// tested without peers.
+type Pinner interface {
+	Start(sdHash string, hints []string) (pin.Job, error)
+	List() []pin.Job
+}
 
 // Server is the seeder's local JSON-RPC server. It answers only requests that carry the admin credentials.
 type Server struct {
@@ -38,11 +48,17 @@ type Server struct {
 	stop     func()
 	serving  func() map[string]any
 	dht      func() map[string]any
+	pinner   Pinner
 }
 
 // SetDHT tells status how the DHT node is doing. Without it status says it is not on the DHT.
 func (server *Server) SetDHT(dht func() map[string]any) {
 	server.dht = dht
+}
+
+// SetPinner turns on blob_pin. Without it pinning says seeding is off, because peers are found through the DHT.
+func (server *Server) SetPinner(pinner Pinner) {
+	server.pinner = pinner
 }
 
 // SetServing tells status how the blob server is doing. Without it status says it is not serving.
@@ -211,6 +227,32 @@ func (server *Server) call(method string, params json.RawMessage) (any, *rpcErro
 
 	case "blob_clean":
 		return server.store.Clean(), nil
+
+	case "blob_pin":
+		var p struct {
+			SDHash string   `json:"sd_hash"`
+			Peers  []string `json:"peers"`
+		}
+		if !decodeParams(params, &p) {
+			return nil, &rpcError{codeInvalidParams, "Invalid params"}
+		}
+		if server.pinner == nil {
+			return nil, &rpcError{codeNotSeeding, "Pinning needs seeding to be on"}
+		}
+		job, err := server.pinner.Start(p.SDHash, p.Peers)
+		switch {
+		case errors.Is(err, pin.ErrTooMany), errors.Is(err, pin.ErrClosed):
+			return nil, &rpcError{codeNotSeeding, err.Error()}
+		case err != nil:
+			return nil, &rpcError{codeInvalidParams, err.Error()}
+		}
+		return job, nil
+
+	case "blob_pin_list":
+		if server.pinner == nil {
+			return []pin.Job{}, nil
+		}
+		return server.pinner.List(), nil
 
 	case "stop":
 		return "Shutting down", nil

@@ -44,6 +44,18 @@ the asker's address and node id, limits on what it stores (in all, per blob, per
 answers are accepted only from the node that was asked. `status` shows the DHT's nodes known, announcements stored,
 blobs announced and the last round.
 
+## Pinning
+
+`blob_pin` with an `sd_hash` fetches that stream's blobs from other nodes and keeps them, so they are served (and, in the
+next hourly round, announced). It returns at once with a job; `blob_pin_list` shows each job's progress (`state`,
+`total`, `have`, `failed`, `bytes`). It reads the stream descriptor, refuses a stream larger than the disk limit, finds
+peers for each blob through the DHT (the peer that served the previous blob is tried first), and checks the length and
+SHA-384 of every blob before it is stored. It needs seeding to be on, because the DHT is how peers are found. Optional
+`peers` (`host:port`) are tried first; the app does not pass any. At most 4 jobs run at once, 8 peers are tried for a
+blob and a job gives up after 2 hours.
+
+A pinned blob is not protected from eviction: when the disk limit is reached the oldest blobs go first, pinned or not.
+
 ## Running it
 
 ```
@@ -53,7 +65,7 @@ ADMIN_USERNAME=lbry ADMIN_PASSWORD=... ./seeder --blob-dir /path/to/blobfiles --
 
 It listens on `127.0.0.1:5281` (loopback only, it refuses anything else) and answers JSON-RPC 2.0 over POST with HTTP
 basic auth. It will not start without `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Methods: `status`, `blob_list`
-(`page`, `page_size`), `blob_delete` (`blob_hash`), `blob_clean`, `stop`. Its node ID is kept in `seeder_node_id` next to
+(`page`, `page_size`), `blob_delete` (`blob_hash`), `blob_clean`, `blob_pin` and `blob_pin_list` (see below), `stop`. Its node ID is kept in `seeder_node_id` next to
 the blob directory, so it never clashes with the daemon's `dht_node_id`. With `--exit-with-parent` it quits when its
 standard input closes, which is how it goes when the app that started it crashes.
 
