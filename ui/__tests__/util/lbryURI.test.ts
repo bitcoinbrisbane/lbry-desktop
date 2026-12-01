@@ -78,15 +78,45 @@ describe("parseURI", () => {
     expect(() => parseURI("lbry://@creator#a1/video:")).toThrow("No modifier provided after separator :");
   });
 
-  // Known bug: parseURIModifier tests `separator === ":" || "#"`, which is always true, so a $ modifier is read
-  // as a claim id and the bid position is never set. These expectations are the correct behaviour; `failing`
-  // makes the suite complain as soon as the bug is fixed, so the marker gets removed.
-  it.failing("reads a $ modifier as a bid position", () => {
-    expect(parseURI("lbry://video$2").primaryBidPosition).toBe(2);
+  it("reads a $ modifier as a bid position, not a claim id", () => {
+    const parsed = parseURI("lbry://video$2");
+    expect(parsed.primaryBidPosition).toBe(2);
+    expect(parsed.streamClaimId).toBeUndefined();
+    expect(parsed.claimId).toBeUndefined();
   });
 
-  it("currently reads a $ modifier as a claim id (see the failing test above)", () => {
-    expect(parseURI("lbry://video$2").streamClaimId).toBe("2");
+  it("reads a bid position for a channel and for a stream in a channel", () => {
+    expect(parseURI("lbry://@creator$1")).toMatchObject({ channelName: "creator", primaryBidPosition: 1 });
+    const both = parseURI("lbry://@creator$3/video$12");
+    expect(both).toMatchObject({
+      channelName: "creator",
+      streamName: "video",
+      primaryBidPosition: 3,
+      secondaryBidPosition: 12,
+    });
+    expect(both.channelClaimId).toBeFalsy();
+    expect(both.streamClaimId).toBeUndefined();
+    // A claim id on one part and a bid position on the other.
+    expect(parseURI("lbry://@creator#a1/video$2")).toMatchObject({ channelClaimId: "a1", secondaryBidPosition: 2 });
+  });
+
+  it("rejects a bid position that is not a positive whole number", () => {
+    for (const bad of [
+      "lbry://video$0",
+      "lbry://video$-1",
+      "lbry://video$abc",
+      "lbry://video$1.5",
+      "lbry://video$01",
+    ]) {
+      expect(() => parseURI(bad)).toThrow("Bid position must be a number");
+    }
+  });
+
+  it("has no claim sequence: the SDK's URL grammar does not either", () => {
+    // "*" is not a separator, so this is a stream named "video*2".
+    const parsed = parseURI("lbry://video*2");
+    expect(parsed.streamName).toBe("video*2");
+    expect(parsed).not.toHaveProperty("primaryClaimSequence");
   });
 
   it("rejects a claim id that is not lowercase hex or is too long", () => {
@@ -120,6 +150,13 @@ describe("buildURI", () => {
     expect(buildURI({ streamName: "video", startTime: 30 })).toBe("lbry://video?t=30");
   });
 
+  it("writes a bid position behind $", () => {
+    expect(buildURI({ streamName: "video", primaryBidPosition: 2 })).toBe("lbry://video$2");
+    expect(
+      buildURI({ channelName: "creator", primaryBidPosition: 1, streamName: "video", secondaryBidPosition: 4 })
+    ).toBe("lbry://@creator$1/video$4");
+  });
+
   it("round-trips what parseURI reads", () => {
     for (const uri of [
       "lbry://video",
@@ -129,6 +166,11 @@ describe("buildURI", () => {
       "lbry://@creator#a1/video#b2",
       "lbry://@creator/video",
       "lbry://video#abc?t=12",
+      "lbry://video$2",
+      "lbry://@creator$1",
+      "lbry://@creator$1/video$2",
+      "lbry://@creator#a1/video$2",
+      "lbry://video$3?t=12",
     ]) {
       expect(normalizeURI(uri)).toBe(uri);
     }

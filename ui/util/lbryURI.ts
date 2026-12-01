@@ -12,7 +12,8 @@ const regexPartModifierSeparator = "([:$#]?)([^/]*)";
 const queryStringBreaker = "^([\\S]+)([?][\\S]*)";
 const separateQuerystring = new RegExp(queryStringBreaker);
 
-const MOD_SEQUENCE_SEPARATOR = "*";
+// The SDK's URL grammar (lbry/schema/url.py) has a claim id after ":" or "#", and a bid position (its "amount order")
+// after "$". It has no claim sequence, so there is no separator for one.
 const MOD_CLAIM_ID_SEPARATOR_OLD = "#";
 const MOD_CLAIM_ID_SEPARATOR = ":";
 const MOD_BID_POSITION_SEPARATOR = "$";
@@ -28,8 +29,6 @@ const MOD_BID_POSITION_SEPARATOR = "$";
  *   - streamClaimId (string, if present)
  *   - channelName (string, if present)
  *   - channelClaimId (string, if present)
- *   - primaryClaimSequence (int, if present)
- *   - secondaryClaimSequence (int, if present)
  *   - primaryBidPosition (int, if present)
  *   - secondaryBidPosition (int, if present)
  */
@@ -103,14 +102,8 @@ export function parseURI(url: string, requireProto: boolean = false): LbryUrlObj
   }
 
   // Validate and process modifier
-  const [primaryClaimId, primaryClaimSequence, primaryBidPosition] = parseURIModifier(
-    primaryModSeparator,
-    primaryModValue
-  );
-  const [secondaryClaimId, secondaryClaimSequence, secondaryBidPosition] = parseURIModifier(
-    secondaryModSeparator,
-    secondaryModValue
-  );
+  const [primaryClaimId, primaryBidPosition] = parseURIModifier(primaryModSeparator, primaryModValue);
+  const [secondaryClaimId, secondaryBidPosition] = parseURIModifier(secondaryModSeparator, secondaryModValue);
   const streamName = includesChannel ? possibleStreamName : streamNameOrChannelName;
   const streamClaimId = includesChannel ? secondaryClaimId : primaryClaimId;
   const channelClaimId = includesChannel && primaryClaimId;
@@ -122,8 +115,6 @@ export function parseURI(url: string, requireProto: boolean = false): LbryUrlObj
     ...(streamClaimId ? { streamClaimId } : {}),
     ...(channelName ? { channelName } : {}),
     ...(channelClaimId ? { channelClaimId } : {}),
-    ...(primaryClaimSequence ? { primaryClaimSequence: parseInt(primaryClaimSequence, 10) } : {}),
-    ...(secondaryClaimSequence ? { secondaryClaimSequence: parseInt(secondaryClaimSequence, 10) } : {}),
     ...(primaryBidPosition ? { primaryBidPosition: parseInt(primaryBidPosition, 10) } : {}),
     ...(secondaryBidPosition ? { secondaryBidPosition: parseInt(secondaryBidPosition, 10) } : {}),
     ...(startTime ? { startTime: parseInt(startTime, 10) } : {}),
@@ -139,7 +130,6 @@ export function parseURI(url: string, requireProto: boolean = false): LbryUrlObj
 
 function parseURIModifier(modSeperator?: string | null, modValue?: string | null) {
   let claimId;
-  let claimSequence;
   let bidPosition;
 
   if (modSeperator) {
@@ -147,10 +137,8 @@ function parseURIModifier(modSeperator?: string | null, modValue?: string | null
       throw new Error(__(`No modifier provided after separator %modSeperator%.`, { modSeperator }));
     }
 
-    if (modSeperator === MOD_CLAIM_ID_SEPARATOR || MOD_CLAIM_ID_SEPARATOR_OLD) {
+    if (modSeperator === MOD_CLAIM_ID_SEPARATOR || modSeperator === MOD_CLAIM_ID_SEPARATOR_OLD) {
       claimId = modValue;
-    } else if (modSeperator === MOD_SEQUENCE_SEPARATOR) {
-      claimSequence = modValue;
     } else if (modSeperator === MOD_BID_POSITION_SEPARATOR) {
       bidPosition = modValue;
     }
@@ -160,15 +148,11 @@ function parseURIModifier(modSeperator?: string | null, modValue?: string | null
     throw new Error(__(`Invalid claim ID %claimId%.`, { claimId }));
   }
 
-  if (claimSequence && !claimSequence.match(/^-?[1-9][0-9]*$/)) {
-    throw new Error(__("Claim sequence must be a number."));
-  }
-
-  if (bidPosition && !bidPosition.match(/^-?[1-9][0-9]*$/)) {
+  if (bidPosition && !bidPosition.match(/^[1-9][0-9]*$/)) {
     throw new Error(__("Bid position must be a number."));
   }
 
-  return [claimId, claimSequence, bidPosition];
+  return [claimId, bidPosition];
 }
 
 /**
@@ -182,9 +166,7 @@ export function buildURI(UrlObj: LbryUrlObj, includeProto: boolean = true, proto
     streamClaimId,
     channelName,
     channelClaimId,
-    primaryClaimSequence,
     primaryBidPosition,
-    secondaryClaimSequence,
     secondaryBidPosition,
     startTime,
     ...deprecatedParts
@@ -221,12 +203,10 @@ export function buildURI(UrlObj: LbryUrlObj, includeProto: boolean = true, proto
     // $FlowFixMe
     primaryClaimName +
     (primaryClaimId ? `#${primaryClaimId}` : "") +
-    (primaryClaimSequence ? `:${primaryClaimSequence}` : "") +
-    (primaryBidPosition ? `${primaryBidPosition}` : "") +
+    (primaryBidPosition ? `$${primaryBidPosition}` : "") +
     (secondaryClaimName ? `/${secondaryClaimName}` : "") +
     (secondaryClaimId ? `#${secondaryClaimId}` : "") +
-    (secondaryClaimSequence ? `:${secondaryClaimSequence}` : "") +
-    (secondaryBidPosition ? `${secondaryBidPosition}` : "") +
+    (secondaryBidPosition ? `$${secondaryBidPosition}` : "") +
     (startTime ? `?t=${startTime}` : "")
   );
 }
@@ -238,9 +218,7 @@ export function normalizeURI(URL: string) {
     streamClaimId,
     channelName,
     channelClaimId,
-    primaryClaimSequence,
     primaryBidPosition,
-    secondaryClaimSequence,
     secondaryBidPosition,
     startTime,
   } = parseURI(URL);
@@ -250,9 +228,7 @@ export function normalizeURI(URL: string) {
     streamClaimId,
     channelName,
     channelClaimId,
-    primaryClaimSequence,
     primaryBidPosition,
-    secondaryClaimSequence,
     secondaryBidPosition,
     startTime,
   });
@@ -284,16 +260,8 @@ export function isURIClaimable(URL: string) {
 }
 
 export function convertToShareLink(URL: string) {
-  const {
-    streamName,
-    streamClaimId,
-    channelName,
-    channelClaimId,
-    primaryBidPosition,
-    primaryClaimSequence,
-    secondaryBidPosition,
-    secondaryClaimSequence,
-  } = parseURI(URL);
+  const { streamName, streamClaimId, channelName, channelClaimId, primaryBidPosition, secondaryBidPosition } =
+    parseURI(URL);
   return buildURI(
     {
       streamName,
@@ -301,9 +269,7 @@ export function convertToShareLink(URL: string) {
       channelName,
       channelClaimId,
       primaryBidPosition,
-      primaryClaimSequence,
       secondaryBidPosition,
-      secondaryClaimSequence,
     },
     true,
     "https://open.lbry.com/"

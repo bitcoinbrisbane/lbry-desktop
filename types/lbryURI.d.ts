@@ -7,8 +7,6 @@ type LbryUrlObj = {
   streamClaimId?: string;
   channelName?: string;
   channelClaimId?: string;
-  primaryClaimSequence?: number;
-  secondaryClaimSequence?: number;
   primaryBidPosition?: number;
   secondaryBidPosition?: number;
   startTime?: number;
