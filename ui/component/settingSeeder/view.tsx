@@ -6,7 +6,16 @@ import Button from "component/button";
 import Card from "component/common/card";
 import { FormField } from "component/common/form";
 import SettingsRow from "component/settingsRow";
-import { seederApi, SeederApi, SeederSettings, SeederStatus, bytesToGb, gbToBytes, formatBytes } from "util/seeder";
+import {
+  seederApi,
+  SeederApi,
+  SeederPinnedStream,
+  SeederSettings,
+  SeederStatus,
+  bytesToGb,
+  gbToBytes,
+  formatBytes,
+} from "util/seeder";
 
 // The form components are loosely typed; these keep the props honest here without a directive on every line.
 const Field: any = FormField;
@@ -27,6 +36,7 @@ export default function SettingSeeder(props: Props) {
   const refreshMs = props.refreshMs ?? REFRESH_MS;
   const [settings, setSettings] = React.useState<SeederSettings | null>(null);
   const [status, setStatus] = React.useState<SeederStatus | null>(null);
+  const [pinned, setPinned] = React.useState<SeederPinnedStream[]>([]);
   const [limit, setLimit] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -38,6 +48,7 @@ export default function SettingSeeder(props: Props) {
       setSettings(next);
       setLimit((current) => (current === "" ? String(bytesToGb(next.maxBytes)) : current));
       setStatus(next.running ? await api.status() : null);
+      setPinned(next.running && next.enabled ? await api.pinned() : []);
     } catch {
       // Not answering is shown as "not running" below.
       setStatus(null);
@@ -67,6 +78,16 @@ export default function SettingSeeder(props: Props) {
       setError((e as Error).message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function unpin(sdHash: string) {
+    setError(null);
+    try {
+      await api.unpin(sdHash);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
     }
   }
 
@@ -142,6 +163,29 @@ export default function SettingSeeder(props: Props) {
                 <p className="help--error">
                   {__("Enter a limit between %min% and %max% GB.", { min: MIN_GB, max: MAX_GB })}
                 </p>
+              )}
+            </SettingsRow>
+            <SettingsRow
+              title={__("Kept available")}
+              multirow
+              subtitle={__(
+                'Content you chose to keep. It is stored here and never removed to make room, even when the disk limit is reached. Use "Keep available" on a video\'s page to add to it.'
+              )}
+            >
+              {pinned.length === 0 ? (
+                <p className="help">{__("Nothing yet.")}</p>
+              ) : (
+                <ul>
+                  {pinned.map((stream) => (
+                    <li key={stream.sd_hash} className="section__actions">
+                      <span title={stream.sd_hash}>
+                        {stream.sd_hash.slice(0, 12)} ({__("%count% blobs", { count: stream.blobs })},{" "}
+                        {formatBytes(stream.bytes)})
+                      </span>
+                      <Action button="link" label={__("Stop keeping")} onClick={() => unpin(stream.sd_hash)} />
+                    </li>
+                  ))}
+                </ul>
               )}
             </SettingsRow>
           </>

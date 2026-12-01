@@ -9,6 +9,8 @@ export type SeederStatus = {
   blobs: number;
   size_bytes: number;
   limit_bytes: number;
+  pinned?: number;
+  pinned_bytes?: number;
   serving: { listening?: boolean; port?: number; served?: number; [key: string]: unknown };
   dht: { listening?: boolean; connected?: boolean; nodes?: number; announced?: number; [key: string]: unknown };
 };
@@ -24,6 +26,17 @@ export type SeederClientPeer = {
 };
 export type SeederPeers = { nodes: SeederNode[]; clients: SeederClientPeer[] };
 
+export type SeederPinJob = {
+  sd_hash: string;
+  state: "running" | "done" | "failed";
+  total: number;
+  have: number;
+  failed: number;
+  bytes: number;
+  error?: string;
+};
+export type SeederPinnedStream = { sd_hash: string; blobs: number; bytes: number };
+
 export async function seederCall(ipc: IpcInvoker, channel: string, ...args: any[]): Promise<any> {
   const reply = await ipc.invoke(channel, ...args);
   if (reply && reply.ok) return reply.result;
@@ -38,6 +51,10 @@ export const seederApi = (ipc: IpcInvoker) => ({
     seederCall(ipc, "seeder:setSettings", patch),
   status: (): Promise<SeederStatus> => seederCall(ipc, "seeder:status"),
   peers: (): Promise<SeederPeers> => seederCall(ipc, "seeder:peers"),
+  pin: (sdHash: string): Promise<SeederPinJob> => seederCall(ipc, "seeder:blob_pin", { sd_hash: sdHash }),
+  pinJobs: (): Promise<SeederPinJob[]> => seederCall(ipc, "seeder:blob_pin_list"),
+  pinned: (): Promise<SeederPinnedStream[]> => seederCall(ipc, "seeder:blob_pinned"),
+  unpin: (sdHash: string): Promise<string> => seederCall(ipc, "seeder:blob_unpin", { sd_hash: sdHash }),
 });
 
 export type SeederApi = ReturnType<typeof seederApi>;

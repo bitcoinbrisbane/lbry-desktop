@@ -70,6 +70,8 @@ function makeApi(settings: any, overrides: any = {}): any {
     getSettings: jest.fn().mockResolvedValue(settings),
     status: jest.fn().mockResolvedValue(status()),
     setSettings: jest.fn(async (patch: any) => ({ ...settings, ...patch })),
+    pinned: jest.fn().mockResolvedValue([]),
+    unpin: jest.fn().mockResolvedValue("Unpinned"),
     ...overrides,
   };
 }
@@ -145,5 +147,23 @@ describe("SettingSeeder", () => {
     await renderIt(api);
     expect(screen.getByText("The seeder is not running.")).toBeTruthy();
     expect(api.status).not.toHaveBeenCalled();
+  });
+
+  it("lists what is kept, and stops keeping it", async () => {
+    const api = makeApi(
+      { enabled: true, maxBytes: 5 * GIB, running: true },
+      {
+        pinned: jest.fn().mockResolvedValue([{ sd_hash: "ab".repeat(48), blobs: 4, bytes: 3 * 1024 * 1024 }]),
+      }
+    );
+    await renderIt(api);
+    expect(screen.getByText(/abababababab \(4 blobs, 3\.0 MB\)/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Stop keeping"));
+    await waitFor(() => expect(api.unpin).toHaveBeenCalledWith("ab".repeat(48)));
+  });
+
+  it("says nothing is kept yet", async () => {
+    await renderIt(makeApi({ enabled: true, maxBytes: 5 * GIB, running: true }));
+    expect(screen.getByText("Nothing yet.")).toBeTruthy();
   });
 });

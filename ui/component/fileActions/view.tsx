@@ -16,6 +16,7 @@ import FileReactions from "component/fileReactions";
 import { Menu, MenuButton, MenuList, MenuItem } from "@reach/menu-button";
 import Icon from "component/common/icon";
 import ClaimRepostButton from "component/claimRepostButton";
+import SeederPinButton from "component/seederPinButton";
 
 type Props = {
   uri: string;
@@ -83,6 +84,8 @@ function FileActions(props: Props) {
       <ClaimSupportButton uri={uri} fileAction />
       <ClaimCollectionAddButton uri={uri} fileAction />
       {!hideRepost && <ClaimRepostButton uri={uri} claim={claim} hasChannels={hasChannels} />}
+      {/* TEMPORARY, see #814: only the desktop app has a seeder. */}
+      {!IS_WEB && <SeederPinButton claim={claim} />}
       <Button
         // @ts-expect-error - TS2322 (ts-migration)
         className="button--file-action"
