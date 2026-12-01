@@ -20,13 +20,14 @@ and send our changes there as well.
 ## Contents
 
 1. [What's different in this fork](#whats-different-in-this-fork)
-2. [Roadmap](ROADMAP.md)
-2. [Install](#install)
-3. [Running from source](#running-from-source)
-4. [Contributing](#contributing)
-5. [Security](#security)
-6. [License](#license)
-7. [Contact](#contact)
+2. [Seeding (experimental)](#seeding-experimental)
+3. [Roadmap](ROADMAP.md)
+4. [Install](#install)
+5. [Running from source](#running-from-source)
+6. [Contributing](#contributing)
+7. [Security](#security)
+8. [License](#license)
+9. [Contact](#contact)
 
 ## What's different in this fork
 
@@ -41,6 +42,40 @@ and send our changes there as well.
 - A setting to search with [lbry-search](https://github.com/bitcoinbrisbane/lbry-search),
   a self-hosted search index that follows an LBRY full node, instead of Lighthouse
   ([#1](https://github.com/bitcoinbrisbane/lbry-desktop/pull/1)).
+- An opt-in [seeder](#seeding-experimental), so people can help keep LBRY content available without relying on
+  a few large servers ([#810](https://github.com/bitcoinbrisbane/lbry-desktop/issues/810)).
+
+## Seeding (experimental)
+
+Almost all LBRY content is served from a couple of large servers, because few nodes announce what they hold in the
+network's DHT. The app can now help: a small Go program that runs next to the app stores blobs, announces them in the
+DHT and serves them to other nodes. It is **off by default**: until you turn it on in Settings it only stores, and
+opens no port and announces nothing.
+
+**Settings → Seeding.** Turn on "Help seed LBRY content" and set the most disk space it may use (5 GB to start). It
+says which ports it opens (TCP 3334 and UDP 4445) and that other people can reach you only if they are forwarded on
+your router. The line under the switch shows what it holds and whether it has joined the network. "Kept available"
+lists what you chose to keep.
+
+![Seeding in Settings](docs/seeder/seeding-settings.png)
+
+**Keep available.** On a video's page, next to Share, this fetches the video's blobs from other nodes and keeps them:
+they are never removed to make room, even when the disk limit is reached. While it is looking for the video it
+shows "Keeping...", and "Keeping... 0/0" means it has not found anyone that holds the video's description yet. It
+needs seeding to be on.
+
+![The Keep available button on a video's page](docs/seeder/keep-available-button.png)
+
+**Peers.** The Peers page in the side menu lists the DHT nodes this computer knows and, once seeding is on, the
+people who have fetched content from you. The list stays on your computer. (The addresses in this screenshot are
+hidden.)
+
+![The Peers page](docs/seeder/peers-page.png)
+
+Seeding is temporary code in this app, a stopgap until the [Go daemon](https://github.com/LBRYFoundation/lbry-daemon)
+has the same features ([#814](https://github.com/bitcoinbrisbane/lbry-desktop/issues/814)). How it works and how to run it:
+[`sidecar/seeder/README.md`](sidecar/seeder/README.md). It has not been tested against the public network at scale:
+please report what you see.
 
 ## Install
 
