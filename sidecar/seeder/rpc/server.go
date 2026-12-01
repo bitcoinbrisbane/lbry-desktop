@@ -1,0 +1,205 @@
+// TEMPORARY: replaced by the daemon's own blob RPCs (bitcoinbrisbane/lbry-desktop#808, lbry-daemon).
+// Delete with sidecar/seeder, see bitcoinbrisbane/lbry-desktop#814.
+package rpc
+
+import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"sort"
+
+	"lbry/seeder/blobstore"
+)
+
+const (
+	maxRequestBytes = 1 << 20 // 1 MiB: requests are small, so anything bigger is a mistake or an attack
+	defaultPageSize = 20
+	maxPageSize     = 1000
+)
+
+// JSON-RPC 2.0 error codes.
+const (
+	codeParse          = -32700
+	codeInvalidRequest = -32600
+	codeMethodNotFound = -32601
+	codeInvalidParams  = -32602
+	codeInternal       = -32603
+)
+
+// Server is the seeder's local JSON-RPC server. It answers only requests that carry the admin credentials.
+type Server struct {
+	store    *blobstore.Store
+	nodeID   [48]byte
+	username [sha256.Size]byte // hashed, so comparing them takes the same time whatever their length
+	password [sha256.Size]byte
+	stop     func()
+}
+
+// NewServer makes a server. Credentials are required: an empty username or password would let anyone in. stop is
+// called after the stop method answers.
+func NewServer(store *blobstore.Store, nodeID [48]byte, username, password string, stop func()) *Server {
+	return &Server{
+		store:    store,
+		nodeID:   nodeID,
+		username: sha256.Sum256([]byte(username)),
+		password: sha256.Sum256([]byte(password)),
+		stop:     stop,
+	}
+}
+
+type request struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type response struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
+func (server *Server) authorised(request *http.Request) bool {
+	username, password, ok := request.BasicAuth()
+	if !ok {
+		return false
+	}
+	usernameHash := sha256.Sum256([]byte(username))
+	passwordHash := sha256.Sum256([]byte(password))
+	// Both are always compared, so a wrong username takes as long as a wrong password.
+	usernameOK := subtle.ConstantTimeCompare(usernameHash[:], server.username[:])
+	passwordOK := subtle.ConstantTimeCompare(passwordHash[:], server.password[:])
+	return usernameOK&passwordOK == 1
+}
+
+// Handler serves POST requests with a JSON-RPC body.
+func (server *Server) Handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !server.authorised(r) {
+			w.Header().Set("WWW-Authenticate", `Basic realm="seeder"`)
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBytes))
+		if err != nil {
+			http.Error(w, "Request too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		var call request
+		if err := json.Unmarshal(body, &call); err != nil {
+			reply(w, response{Error: &rpcError{codeParse, "Parse error"}})
+			return
+		}
+		if call.Method == "" {
+			reply(w, response{ID: call.ID, Error: &rpcError{codeInvalidRequest, "Invalid request"}})
+			return
+		}
+
+		result, rpcErr := server.call(call.Method, call.Params)
+		out := response{ID: call.ID, Result: result, Error: rpcErr}
+		if rpcErr != nil {
+			out.Result = nil
+		}
+		reply(w, out)
+		if call.Method == "stop" && rpcErr == nil && server.stop != nil {
+			go server.stop()
+		}
+	})
+}
+
+func reply(w http.ResponseWriter, out response) {
+	out.JSONRPC = "2.0"
+	if out.ID == nil {
+		out.ID = json.RawMessage("null")
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(out)
+}
+
+func (server *Server) call(method string, params json.RawMessage) (any, *rpcError) {
+	switch method {
+	case "status":
+		return map[string]any{
+			"blobs":       server.store.Count(),
+			"size_bytes":  server.store.Size(),
+			"limit_bytes": server.store.Limit(),
+			"node_id":     hex.EncodeToString(server.nodeID[:]),
+		}, nil
+
+	case "blob_list":
+		var p struct {
+			Page     int `json:"page"`
+			PageSize int `json:"page_size"`
+		}
+		if !decodeParams(params, &p) || p.Page < 0 || p.PageSize < 0 {
+			return nil, &rpcError{codeInvalidParams, "Invalid params"}
+		}
+		if p.Page == 0 {
+			p.Page = 1
+		}
+		if p.PageSize == 0 {
+			p.PageSize = defaultPageSize
+		}
+		if p.PageSize > maxPageSize {
+			p.PageSize = maxPageSize
+		}
+		hashes := server.store.Hashes()
+		sort.Strings(hashes) // the same order every time, so paging does not repeat or skip
+		start := min((p.Page-1)*p.PageSize, len(hashes))
+		end := min(start+p.PageSize, len(hashes))
+		return map[string]any{
+			"items":       hashes[start:end],
+			"page":        p.Page,
+			"page_size":   p.PageSize,
+			"total_items": len(hashes),
+			"total_pages": (len(hashes) + p.PageSize - 1) / p.PageSize,
+		}, nil
+
+	case "blob_delete":
+		var p struct {
+			BlobHash string `json:"blob_hash"`
+		}
+		if !decodeParams(params, &p) || !blobstore.ValidHash(p.BlobHash) {
+			return nil, &rpcError{codeInvalidParams, "blob_hash must be 96 lower case hex characters"}
+		}
+		deleted, err := server.store.Delete(p.BlobHash)
+		if err != nil {
+			return nil, &rpcError{codeInternal, "Could not delete the blob"}
+		}
+		if !deleted {
+			return nil, &rpcError{codeInvalidParams, "Blob not found"}
+		}
+		return "Deleted " + p.BlobHash, nil
+
+	case "blob_clean":
+		return server.store.Clean(), nil
+
+	case "stop":
+		return "Shutting down", nil
+	}
+	return nil, &rpcError{codeMethodNotFound, "Method not found"}
+}
+
+// decodeParams reads a params object. Missing or null params are an empty object, as the daemon treats them.
+func decodeParams(raw json.RawMessage, into any) bool {
+	if len(raw) == 0 || string(raw) == "null" {
+		return true
+	}
+	return json.Unmarshal(raw, into) == nil
+}

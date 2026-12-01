@@ -111,6 +111,36 @@ func (store *Store) Clean() bool {
 	return true
 }
 
+// Limit is the byte limit, 0 for none.
+func (store *Store) Limit() int64 {
+	return store.maximumBytes
+}
+
+// Delete removes a blob. It reports whether the blob was held.
+func (store *Store) Delete(hash string) (bool, error) {
+	if !validBlobHash(hash) {
+		return false, fmt.Errorf("blob: invalid hash")
+	}
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	entry, ok := store.index[hash]
+	if !ok {
+		return false, nil
+	}
+	err := os.Remove(filepath.Join(store.directory, hash))
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	store.totalSize -= entry.size
+	delete(store.index, hash)
+	return true, nil
+}
+
+// ValidHash tells whether the text is a blob hash: 96 lower case hex characters.
+func ValidHash(hash string) bool {
+	return validBlobHash(hash)
+}
+
 // Hashes lists every blob held, for announcing them.
 func (store *Store) Hashes() []string {
 	store.mutex.RLock()
