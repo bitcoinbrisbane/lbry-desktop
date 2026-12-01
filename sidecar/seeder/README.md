@@ -55,7 +55,12 @@ SHA-384 of every blob before it is stored. It needs seeding to be on, because th
 `peers` (`host:port`) are tried first; the app does not pass any. At most 4 jobs run at once, 8 peers are tried for a
 blob and a job gives up after 2 hours.
 
-A pinned blob is not protected from eviction: when the disk limit is reached the oldest blobs go first, pinned or not.
+Pinned blobs are never evicted. A pin is recorded before the blobs are fetched (in `seeder_pins.json` next to the blob
+directory, so it survives a restart) and its blobs are protected as they arrive. Pinned content may not take more than the
+disk limit: a pin that would is refused, and a blob that no longer fits beside the pins is refused rather than stored over
+the limit. `blob_unpin` (`sd_hash`) makes a stream's blobs evictable again and deletes nothing; `blob_pinned` lists the
+pinned streams; `blob_delete` refuses a pinned blob; `status` shows `pinned` and `pinned_bytes`. If the limit is later set
+below the pinned size, the pins win and the store stays over the limit until something is unpinned.
 
 ## Running it
 
@@ -66,7 +71,7 @@ ADMIN_USERNAME=lbry ADMIN_PASSWORD=... ./seeder --blob-dir /path/to/blobfiles --
 
 It listens on `127.0.0.1:5281` (loopback only, it refuses anything else) and answers JSON-RPC 2.0 over POST with HTTP
 basic auth. It will not start without `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Methods: `status`, `blob_list`
-(`page`, `page_size`), `blob_delete` (`blob_hash`), `blob_clean`, `blob_pin` and `blob_pin_list` (see below), `stop`. Its node ID is kept in `seeder_node_id` next to
+(`page`, `page_size`), `blob_delete` (`blob_hash`), `blob_clean`, `blob_pin`, `blob_pin_list`, `blob_unpin` and `blob_pinned` (see below), `stop`. Its node ID is kept in `seeder_node_id` next to
 the blob directory, so it never clashes with the daemon's `dht_node_id`. With `--exit-with-parent` it quits when its
 standard input closes, which is how it goes when the app that started it crashes.
 

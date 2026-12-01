@@ -366,3 +366,44 @@ func TestPinningRefusesWhatThePinnerRefuses(t *testing.T) {
 		t.Fatalf("%+v", out.Error)
 	}
 }
+
+func TestUnpinAndThePinnedList(t *testing.T) {
+	f := newFixture(t, 0)
+	data := []byte("some blob")
+	hash := hashOf(data)
+	f.store.Set(hash, data)
+	if err := f.store.PinStream(hash, map[string]int64{hash: int64(len(data))}); err != nil {
+		t.Fatal(err)
+	}
+
+	var pinned []blobstore.PinnedStream
+	json.Unmarshal(f.call(t, "blob_pinned", nil).Result, &pinned)
+	if len(pinned) != 1 || pinned[0].SDHash != hash || pinned[0].Bytes != int64(len(data)) {
+		t.Fatalf("%+v", pinned)
+	}
+	var status struct {
+		Pinned      int   `json:"pinned"`
+		PinnedBytes int64 `json:"pinned_bytes"`
+	}
+	json.Unmarshal(f.call(t, "status", nil).Result, &status)
+	if status.Pinned != 1 || status.PinnedBytes != int64(len(data)) {
+		t.Fatalf("%+v", status)
+	}
+
+	// A pinned blob is not deleted until its stream is unpinned.
+	if out := f.call(t, "blob_delete", map[string]any{"blob_hash": hash}); out.Error == nil || out.Error.Code != codeInvalidParams {
+		t.Fatalf("%+v", out.Error)
+	}
+	if out := f.call(t, "blob_unpin", map[string]any{"sd_hash": hash}); out.Error != nil {
+		t.Fatalf("%+v", out.Error)
+	}
+	if out := f.call(t, "blob_unpin", map[string]any{"sd_hash": hash}); out.Error == nil {
+		t.Fatal("unpinned twice")
+	}
+	if out := f.call(t, "blob_unpin", map[string]any{"sd_hash": "bad"}); out.Error == nil || out.Error.Code != codeInvalidParams {
+		t.Fatalf("%+v", out.Error)
+	}
+	if out := f.call(t, "blob_delete", map[string]any{"blob_hash": hash}); out.Error != nil {
+		t.Fatalf("%+v", out.Error)
+	}
+}

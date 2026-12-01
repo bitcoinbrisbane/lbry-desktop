@@ -172,12 +172,14 @@ func (server *Server) call(method string, params json.RawMessage) (any, *rpcErro
 			dht = server.dht()
 		}
 		return map[string]any{
-			"blobs":       server.store.Count(),
-			"size_bytes":  server.store.Size(),
-			"limit_bytes": server.store.Limit(),
-			"node_id":     hex.EncodeToString(server.nodeID[:]),
-			"serving":     serving,
-			"dht":         dht,
+			"blobs":        server.store.Count(),
+			"size_bytes":   server.store.Size(),
+			"limit_bytes":  server.store.Limit(),
+			"pinned":       len(server.store.PinnedStreams()),
+			"pinned_bytes": server.store.PinnedBytes(),
+			"node_id":      hex.EncodeToString(server.nodeID[:]),
+			"serving":      serving,
+			"dht":          dht,
 		}, nil
 
 	case "blob_list":
@@ -217,6 +219,9 @@ func (server *Server) call(method string, params json.RawMessage) (any, *rpcErro
 			return nil, &rpcError{codeInvalidParams, "blob_hash must be 96 lower case hex characters"}
 		}
 		deleted, err := server.store.Delete(p.BlobHash)
+		if errors.Is(err, blobstore.ErrPinned) {
+			return nil, &rpcError{codeInvalidParams, "The blob is pinned: unpin its stream first"}
+		}
 		if err != nil {
 			return nil, &rpcError{codeInternal, "Could not delete the blob"}
 		}
@@ -247,6 +252,25 @@ func (server *Server) call(method string, params json.RawMessage) (any, *rpcErro
 			return nil, &rpcError{codeInvalidParams, err.Error()}
 		}
 		return job, nil
+
+	case "blob_unpin":
+		var p struct {
+			SDHash string `json:"sd_hash"`
+		}
+		if !decodeParams(params, &p) || !blobstore.ValidHash(p.SDHash) {
+			return nil, &rpcError{codeInvalidParams, "sd_hash must be 96 lower case hex characters"}
+		}
+		unpinned, err := server.store.UnpinStream(p.SDHash)
+		if err != nil {
+			return nil, &rpcError{codeInternal, "Could not save the pins"}
+		}
+		if !unpinned {
+			return nil, &rpcError{codeInvalidParams, "That stream is not pinned"}
+		}
+		return "Unpinned " + p.SDHash, nil
+
+	case "blob_pinned":
+		return server.store.PinnedStreams(), nil
 
 	case "blob_pin_list":
 		if server.pinner == nil {

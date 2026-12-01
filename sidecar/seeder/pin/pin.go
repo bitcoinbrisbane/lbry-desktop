@@ -262,6 +262,17 @@ func (pinner *Pinner) pin(ctx context.Context, current *job) error {
 	if limit := pinner.Store.Limit(); limit > 0 && total+int64(len(sd)) > limit {
 		return fmt.Errorf("the stream is %d bytes, more than the disk limit of %d", total+int64(len(sd)), limit)
 	}
+	// Pin before fetching, so each blob is protected from eviction as it arrives.
+	sizes := map[string]int64{current.SDHash: int64(len(sd))}
+	for _, blob := range blobs {
+		sizes[blob.hash] = int64(blob.length)
+	}
+	if err := pinner.Store.PinStream(current.SDHash, sizes); err != nil {
+		if errors.Is(err, blobstore.ErrNoRoom) {
+			return errors.New("not enough room: with this stream, pinned content would be more than the disk limit. Unpin something or raise the limit")
+		}
+		return err
+	}
 	pinner.update(current, func(j *Job) {
 		j.Total = len(blobs) + 1
 		j.Have = 1

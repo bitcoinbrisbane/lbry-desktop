@@ -5,6 +5,7 @@ package blobstore
 import (
 	"crypto/sha512"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,7 +29,17 @@ type Store struct {
 	mutex     sync.RWMutex
 	index     map[string]*blobEntry
 	totalSize int64
+
+	// Pinned streams: the blobs of each, with their sizes. A blob in any of them is never evicted.
+	pins    map[string]map[string]int64
+	pinFile string
 }
+
+// ErrNoRoom is a pin or a blob that would not fit in the limit because pinned content already takes the space.
+// ErrPinned is an attempt to delete a blob that a pin keeps. Unpin the stream first.
+var ErrPinned = errors.New("blob: it is pinned, unpin its stream first")
+
+var ErrNoRoom = errors.New("blob: not enough room within the disk limit, because pinned content fills it")
 
 type blobEntry struct {
 	size     int64
@@ -42,6 +53,7 @@ func New(directory string, maximumBytes int64) *Store {
 		directory:    directory,
 		maximumBytes: maximumBytes,
 		index:        map[string]*blobEntry{},
+		pins:         map[string]map[string]int64{},
 	}
 }
 
@@ -76,6 +88,7 @@ func (store *Store) Load() error {
 	defer store.mutex.Unlock()
 	store.index = map[string]*blobEntry{}
 	store.totalSize = 0
+	store.loadPins()
 	for _, entry := range entries {
 		if entry.IsDir() || !validBlobHash(entry.Name()) {
 			continue
@@ -126,6 +139,9 @@ func (store *Store) Delete(hash string) (bool, error) {
 	entry, ok := store.index[hash]
 	if !ok {
 		return false, nil
+	}
+	if store.pinnedLocked(hash) {
+		return false, ErrPinned
 	}
 	err := os.Remove(filepath.Join(store.directory, hash))
 	if err != nil && !os.IsNotExist(err) {
@@ -227,11 +243,19 @@ func (store *Store) Set(hash string, data []byte) error {
 	store.index[hash] = &blobEntry{size: int64(len(data)), lastUsed: time.Now()}
 	store.totalSize += int64(len(data))
 	store.evict(hash)
+	// Still over after evicting everything that may go, with other blobs left: those are pinned and fill the limit,
+	// so there is no room for this one. (A lone blob bigger than the limit is kept, as before.)
+	if store.maximumBytes > 0 && store.totalSize > store.maximumBytes && len(store.index) > 1 && !store.pinnedLocked(hash) {
+		os.Remove(filepath.Join(store.directory, hash))
+		store.totalSize -= int64(len(data))
+		delete(store.index, hash)
+		return ErrNoRoom
+	}
 	return nil
 }
 
 // evict removes the least recently used blobs while over the limit. The blob
-// named by keep is never removed. The caller holds the write lock.
+// named by keep, and pinned blobs, are never removed. The caller holds the write lock.
 func (store *Store) evict(keep string) {
 	if store.maximumBytes <= 0 {
 		return
@@ -239,7 +263,7 @@ func (store *Store) evict(keep string) {
 	for store.totalSize > store.maximumBytes {
 		oldest := ""
 		for hash, entry := range store.index {
-			if hash == keep {
+			if hash == keep || store.pinnedLocked(hash) {
 				continue
 			}
 			if oldest == "" || entry.lastUsed.Before(store.index[oldest].lastUsed) {

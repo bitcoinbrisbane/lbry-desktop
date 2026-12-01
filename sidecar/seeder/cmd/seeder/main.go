@@ -67,6 +67,8 @@ func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen, dhtList
 	}
 
 	store := blobstore.New(blobDir, maxBytes)
+	// Next to the blob directory, like the node ID, so it is never taken for a blob.
+	store.SetPinFile(filepath.Join(filepath.Dir(filepath.Clean(blobDir)), "seeder_pins.json"))
 	if err := store.Load(); err != nil {
 		return fmt.Errorf("blob directory: %w", err)
 	}

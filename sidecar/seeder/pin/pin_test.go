@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -418,5 +419,63 @@ func TestFinishedJobsAreForgottenOldestFirst(t *testing.T) {
 	}
 	if n := len(pinner.List()); n > maxFinished+1 {
 		t.Fatalf("%d jobs kept", n)
+	}
+}
+
+func TestAPinnedStreamSurvivesTheDiskFillingUp(t *testing.T) {
+	s := makeStream(t, 3) // about 3 KB
+	address := serve(t, s.all()...)
+	pinner := newPinner(t, 6000)
+	pinner.Start(s.sdHash, []string{address})
+	if job := wait(t, pinner, s.sdHash); job.State != "done" {
+		t.Fatalf("%+v", job)
+	}
+	if streams := pinner.Store.PinnedStreams(); len(streams) != 1 || streams[0].Blobs != 4 {
+		t.Fatalf("%+v", streams)
+	}
+	// Other content arrives until the disk is full; the pinned stream stays whole.
+	for i := 0; i < 20; i++ {
+		data := bytes.Repeat([]byte{byte(100 + i)}, 1000)
+		pinner.Store.Set(hashOf(data), data)
+	}
+	for hash := range s.blobs {
+		if !pinner.Store.Has(hash) {
+			t.Fatal("a pinned blob was evicted")
+		}
+	}
+	if !pinner.Store.Has(s.sdHash) {
+		t.Fatal("the pinned descriptor was evicted")
+	}
+}
+
+func TestAPinThatWouldFillTheDiskWithPinsIsRefusedWithAMessage(t *testing.T) {
+	first := makeStream(t, 3)
+	second := makeStream(t, 4)
+	// A second stream with different content, so the two share nothing.
+	for hash := range second.blobs {
+		delete(second.blobs, hash)
+	}
+	var entries []map[string]any
+	for i := 0; i < 4; i++ {
+		data := bytes.Repeat([]byte{byte(200 + i)}, 1200)
+		second.blobs[hashOf(data)] = data
+		entries = append(entries, map[string]any{"blob_hash": hashOf(data), "length": len(data)})
+	}
+	second.sd, _ = json.Marshal(map[string]any{"blobs": entries})
+	second.sdHash = hashOf(second.sd)
+
+	address := serve(t, append(first.all(), second.all()...)...)
+	pinner := newPinner(t, 7000)
+	pinner.Start(first.sdHash, []string{address})
+	if job := wait(t, pinner, first.sdHash); job.State != "done" {
+		t.Fatalf("%+v", job)
+	}
+	pinner.Start(second.sdHash, []string{address})
+	job := wait(t, pinner, second.sdHash)
+	if job.State != "failed" || !strings.Contains(job.Error, "not enough room") || job.Bytes != 0 {
+		t.Fatalf("%+v", job)
+	}
+	if len(pinner.Store.PinnedStreams()) != 1 {
+		t.Fatal("a refused pin was kept")
 	}
 }
