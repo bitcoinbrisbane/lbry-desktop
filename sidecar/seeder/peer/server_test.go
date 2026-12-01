@@ -2,7 +2,6 @@
 package peer
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/sha512"
 	"encoding/hex"
@@ -66,9 +65,10 @@ func (f *fixture) put(t *testing.T, data []byte) string {
 
 // A peer: it writes JSON and reads a JSON answer, then raw bytes when a blob is coming.
 type client struct {
-	conn    net.Conn
-	reader  *bufio.Reader
-	decoder *json.Decoder
+	conn net.Conn
+	// Everything not read yet. A JSON decoder reads ahead, so whatever it took beyond one answer is put back in
+	// front of the rest of the connection, and the raw bytes and the next answer are read from here.
+	stream io.Reader
 }
 
 func (f *fixture) connect(t *testing.T) *client {
@@ -78,8 +78,7 @@ func (f *fixture) connect(t *testing.T) *client {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	reader := bufio.NewReader(conn)
-	return &client{conn: conn, reader: reader, decoder: json.NewDecoder(reader)}
+	return &client{conn: conn, stream: conn}
 }
 
 func (c *client) send(t *testing.T, raw string) {
@@ -93,19 +92,21 @@ func (c *client) send(t *testing.T, raw string) {
 func (c *client) reply(t *testing.T) map[string]any {
 	t.Helper()
 	c.conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	decoder := json.NewDecoder(c.stream)
 	var out map[string]any
-	if err := c.decoder.Decode(&out); err != nil {
+	if err := decoder.Decode(&out); err != nil {
 		t.Fatalf("reading a reply: %v", err)
 	}
+	c.stream = io.MultiReader(decoder.Buffered(), c.stream)
 	return out
 }
 
-// bytes reads the raw blob that follows a reply: the decoder has buffered some of it already.
+// bytes reads the raw blob that follows a reply.
 func (c *client) bytes(t *testing.T, length int) []byte {
 	t.Helper()
 	data := make([]byte, length)
 	c.conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	if _, err := io.ReadFull(io.MultiReader(c.decoder.Buffered(), c.reader), data); err != nil {
+	if _, err := io.ReadFull(c.stream, data); err != nil {
 		t.Fatalf("reading blob bytes: %v", err)
 	}
 	return data
@@ -114,7 +115,8 @@ func (c *client) bytes(t *testing.T, length int) []byte {
 // closed tells whether the server has hung up.
 func (c *client) closed() bool {
 	c.conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	_, err := c.reader.ReadByte()
+	var one [1]byte
+	_, err := c.stream.Read(one[:])
 	return err == io.EOF || (err != nil && !isTimeout(err))
 }
 
@@ -167,6 +169,11 @@ func TestDownloadsABlobAsJSONThenRawBytes(t *testing.T) {
 	got := c.bytes(t, len(data))
 	if hashOf(got) != hash {
 		t.Fatal("the bytes do not match the hash")
+	}
+	// The server counts a blob just after its last byte is written, which can be after the client has read it.
+	deadline := time.Now().Add(2 * time.Second)
+	for f.server.Stats().BlobsServed < 1 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
 	}
 	if stats := f.server.Stats(); stats.BlobsServed != 1 || stats.BytesServed != int64(len(data)) {
 		t.Fatalf("%+v", stats)
