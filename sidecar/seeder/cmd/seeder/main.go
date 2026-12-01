@@ -27,6 +27,7 @@ import (
 	"lbry/seeder/nodeid"
 	"lbry/seeder/peer"
 	"lbry/seeder/pin"
+	"lbry/seeder/reflector"
 	"lbry/seeder/rpc"
 )
 
@@ -37,19 +38,20 @@ func main() {
 	maxBytes := flag.Int64("max-bytes", 0, "most bytes the blobs may use, 0 for no limit")
 	nodeIDFile := flag.String("node-id-file", "", "file of the DHT node ID (default: seeder_node_id next to the blob directory)")
 	blobListen := flag.String("blob-listen", "", "address to serve blobs to other nodes on, for example 0.0.0.0:3334. Off unless set, because it opens the port to the internet")
+	reflectors := flag.String("reflectors", "", "comma separated host:port reflector servers that blob_reflect pushes streams to. None unless set: nothing is sent to anyone by default")
 	dhtListen := flag.String("dht-listen", "", "UDP address to join the DHT on, for example 0.0.0.0:4445, so other nodes can find the blobs. Needs --blob-listen. Off unless set")
 	dhtSeeds := flag.String("dht-seeds", strings.Join(dht.DefaultSeeds, ","), "the nodes to start from, separated by commas")
 	dhtAllowPrivate := flag.Bool("dht-allow-private", false, "accept nodes and blob peers on private and loopback addresses, for a private network or a test. Off: a peer could point others at an address inside someone's network")
 	exitWithParent := flag.Bool("exit-with-parent", false, "exit when standard input closes, which is when the program that started it is gone")
 	flag.Parse()
 
-	if err := run(*listen, *blobDir, *maxBytes, *nodeIDFile, *blobListen, *dhtListen, *dhtSeeds, *dhtAllowPrivate, *exitWithParent); err != nil {
+	if err := run(*listen, *blobDir, *maxBytes, *nodeIDFile, *blobListen, *dhtListen, *dhtSeeds, *reflectors, *dhtAllowPrivate, *exitWithParent); err != nil {
 		fmt.Fprintln(os.Stderr, "seeder:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen, dhtListen, dhtSeeds string, dhtAllowPrivate, exitWithParent bool) error {
+func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen, dhtListen, dhtSeeds, reflectors string, dhtAllowPrivate, exitWithParent bool) error {
 	username, password := os.Getenv("ADMIN_USERNAME"), os.Getenv("ADMIN_PASSWORD")
 	if username == "" || password == "" {
 		return errors.New("ADMIN_USERNAME and ADMIN_PASSWORD must be set")
@@ -114,6 +116,22 @@ func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen, dhtList
 				"bytes_served": stats.BytesServed,
 			}
 		})
+	}
+
+	// Reflecting pushes a stream to the servers named, and only when blob_reflect is called.
+	var reflectServers []string
+	for _, server := range strings.Split(reflectors, ",") {
+		if server = strings.TrimSpace(server); server != "" {
+			reflectServers = append(reflectServers, server)
+		}
+	}
+	if err := reflector.ValidServers(reflectServers); err != nil {
+		return fmt.Errorf("--reflectors: %w", err)
+	}
+	if len(reflectServers) > 0 {
+		reflecting := &reflector.Reflector{Store: store, Servers: reflectServers}
+		defer reflecting.Close()
+		rpcServer.SetReflector(reflecting)
 	}
 
 	// What the Peers page shows: who has connected for blobs, and the nodes the DHT knows.

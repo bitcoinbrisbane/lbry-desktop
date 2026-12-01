@@ -14,6 +14,7 @@ import (
 
 	"lbry/seeder/blobstore"
 	"lbry/seeder/pin"
+	"lbry/seeder/reflector"
 )
 
 const (
@@ -39,6 +40,12 @@ type Pinner interface {
 	List() []pin.Job
 }
 
+// Reflecting starts and reports on reflections. The reflector package's Reflector is one.
+type Reflecting interface {
+	Start(sdHash string) (reflector.Job, error)
+	List() []reflector.Job
+}
+
 // Server is the seeder's local JSON-RPC server. It answers only requests that carry the admin credentials.
 type Server struct {
 	store    *blobstore.Store
@@ -49,6 +56,7 @@ type Server struct {
 	serving  func() map[string]any
 	dht      func() map[string]any
 	pinner   Pinner
+	reflect  Reflecting
 	peers    func() map[string]any
 }
 
@@ -60,6 +68,11 @@ func (server *Server) SetDHT(dht func() map[string]any) {
 // SetPinner turns on blob_pin. Without it pinning says seeding is off, because peers are found through the DHT.
 func (server *Server) SetPinner(pinner Pinner) {
 	server.pinner = pinner
+}
+
+// SetReflector turns on blob_reflect. Without it reflecting says no reflector servers are set.
+func (server *Server) SetReflector(reflect Reflecting) {
+	server.reflect = reflect
 }
 
 // SetPeers tells peers what to list: the nodes the DHT knows and the peers that have connected.
@@ -283,6 +296,31 @@ func (server *Server) call(method string, params json.RawMessage) (any, *rpcErro
 			return map[string]any{"nodes": []any{}, "clients": []any{}}, nil
 		}
 		return server.peers(), nil
+
+	case "blob_reflect":
+		var p struct {
+			SDHash string `json:"sd_hash"`
+		}
+		if !decodeParams(params, &p) {
+			return nil, &rpcError{codeInvalidParams, "Invalid params"}
+		}
+		if server.reflect == nil {
+			return nil, &rpcError{codeNotSeeding, reflector.ErrNoServers.Error()}
+		}
+		job, err := server.reflect.Start(p.SDHash)
+		switch {
+		case errors.Is(err, reflector.ErrInvalidHash), errors.Is(err, reflector.ErrNotHeld):
+			return nil, &rpcError{codeInvalidParams, err.Error()}
+		case err != nil:
+			return nil, &rpcError{codeNotSeeding, err.Error()}
+		}
+		return job, nil
+
+	case "blob_reflect_list":
+		if server.reflect == nil {
+			return []reflector.Job{}, nil
+		}
+		return server.reflect.List(), nil
 
 	case "blob_pin_list":
 		if server.pinner == nil {

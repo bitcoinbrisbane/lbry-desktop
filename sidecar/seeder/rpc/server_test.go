@@ -16,6 +16,7 @@ import (
 
 	"lbry/seeder/blobstore"
 	"lbry/seeder/pin"
+	"lbry/seeder/reflector"
 )
 
 func hashOf(data []byte) string {
@@ -426,5 +427,66 @@ func TestPeersIsEmptyWithoutSeedingAndListsWhatItIsGiven(t *testing.T) {
 	json.Unmarshal(f.call(t, "peers", nil).Result, &full)
 	if len(full.Nodes) != 1 || full.Nodes[0]["address"] != "1.2.3.4:4444" {
 		t.Fatalf("%+v", full)
+	}
+}
+
+type fakeReflector struct {
+	started []string
+	err     error
+}
+
+func (r *fakeReflector) Start(sdHash string) (reflector.Job, error) {
+	if r.err != nil {
+		return reflector.Job{}, r.err
+	}
+	r.started = append(r.started, sdHash)
+	return reflector.Job{SDHash: sdHash, State: "running"}, nil
+}
+
+func (r *fakeReflector) List() []reflector.Job {
+	var jobs []reflector.Job
+	for _, hash := range r.started {
+		jobs = append(jobs, reflector.Job{SDHash: hash, State: "running"})
+	}
+	return jobs
+}
+
+func TestReflectingSaysNoServersAreSetWithoutAReflector(t *testing.T) {
+	f := newFixture(t, 0)
+	out := f.call(t, "blob_reflect", map[string]any{"sd_hash": strings.Repeat("a", 96)})
+	if out.Error == nil || out.Error.Code != codeNotSeeding || !strings.Contains(out.Error.Message, "no reflector servers") {
+		t.Fatalf("%+v", out.Error)
+	}
+	var list []any
+	if out := f.call(t, "blob_reflect_list", nil); out.Error != nil || json.Unmarshal(out.Result, &list) != nil || len(list) != 0 {
+		t.Fatalf("%+v %s", out.Error, out.Result)
+	}
+}
+
+func TestReflectingStartsAJobAndListsIt(t *testing.T) {
+	f := newFixture(t, 0)
+	reflecting := &fakeReflector{}
+	f.rpc.SetReflector(reflecting)
+	hash := strings.Repeat("c", 96)
+	if out := f.call(t, "blob_reflect", map[string]any{"sd_hash": hash}); out.Error != nil {
+		t.Fatalf("%+v", out.Error)
+	}
+	var list []reflector.Job
+	json.Unmarshal(f.call(t, "blob_reflect_list", nil).Result, &list)
+	if len(list) != 1 || list[0].SDHash != hash {
+		t.Fatalf("%+v", list)
+	}
+}
+
+func TestReflectingRefusesWhatTheReflectorRefuses(t *testing.T) {
+	f := newFixture(t, 0)
+	reflecting := &fakeReflector{err: reflector.ErrNotHeld}
+	f.rpc.SetReflector(reflecting)
+	if out := f.call(t, "blob_reflect", map[string]any{"sd_hash": strings.Repeat("a", 96)}); out.Error == nil || out.Error.Code != codeInvalidParams {
+		t.Fatalf("%+v", out.Error)
+	}
+	reflecting.err = reflector.ErrTooMany
+	if out := f.call(t, "blob_reflect", map[string]any{"sd_hash": strings.Repeat("a", 96)}); out.Error == nil || out.Error.Code != codeNotSeeding {
+		t.Fatalf("%+v", out.Error)
 	}
 }

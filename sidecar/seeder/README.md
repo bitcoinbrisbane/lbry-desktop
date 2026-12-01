@@ -14,6 +14,7 @@ Tracking and the removal checklist: bitcoinbrisbane/lbry-desktop#814.
 | `peer/` | the daemon's blob server, once #826 is fixed there |
 | `dht/`, `announce/` | #806 and #807 (DHT announce, store and peer lookup) |
 | `blobclient/`, `pin/` | #807 (find peers) and #808 (pinning) |
+| `reflector/` | #809 (reflector client) |
 
 To remove it: delete this folder, its CI workflow (`.github/workflows/sidecar.yml`) and packaging, remove its start and
 stop from the app, and point the settings UI at the daemon's RPC. The app will reach it through `seeder:*` channels named
@@ -68,6 +69,16 @@ below the pinned size, the pins win and the store stays over the limit until som
 first) and the peers that have connected for blobs (by address, with connections, blobs and bytes; at most 200 kept in
 memory, never written to disk). Both are for the person who runs the node and go nowhere else.
 
+## Reflecting
+
+`blob_reflect` with an `sd_hash` pushes a stream this computer holds to the reflector servers named by `--reflectors`
+(`host:port`, comma separated; **none by default, so nothing is sent to anyone unless the flag is set and the method is
+called**). It speaks the reflector protocol of lbry-sdk (version 1): a handshake, the descriptor, then only the blobs the
+server asks for that belong to the stream. It returns a job; `blob_reflect_list` shows each server's `state`, `sent`,
+`skipped` and `bytes`. The app does not set `--reflectors` yet, so the feature is inactive there until a setting
+chooses the servers. The handshake was checked against `reflector.lbry.com:5566` (it answers `{"version":1}`); nothing was
+uploaded there.
+
 ## Running it
 
 ```
@@ -77,7 +88,7 @@ ADMIN_USERNAME=lbry ADMIN_PASSWORD=... ./seeder --blob-dir /path/to/blobfiles --
 
 It listens on `127.0.0.1:5281` (loopback only, it refuses anything else) and answers JSON-RPC 2.0 over POST with HTTP
 basic auth. It will not start without `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Methods: `status`, `blob_list`
-(`page`, `page_size`), `blob_delete` (`blob_hash`), `blob_clean`, `blob_pin`, `blob_pin_list`, `blob_unpin` and `blob_pinned` (see below), `stop`. Its node ID is kept in `seeder_node_id` next to
+(`page`, `page_size`), `blob_delete` (`blob_hash`), `blob_clean`, `blob_pin`, `blob_pin_list`, `blob_unpin`, `blob_pinned`, `blob_reflect`, `blob_reflect_list`, `peers` (see below), `stop`. Its node ID is kept in `seeder_node_id` next to
 the blob directory, so it never clashes with the daemon's `dht_node_id`. With `--exit-with-parent` it quits when its
 standard input closes, which is how it goes when the app that started it crashes.
 

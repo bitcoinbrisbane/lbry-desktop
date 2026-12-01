@@ -230,7 +230,7 @@ describe("registerSeederIpc", () => {
   }
 
   it("registers a channel for each seeder method", () => {
-    expect(Array.from(setup(null).keys()).sort()).toEqual(["seeder:blob_clean", "seeder:blob_delete", "seeder:blob_list", "seeder:blob_pin", "seeder:blob_pin_list", "seeder:blob_pinned", "seeder:blob_unpin", "seeder:peers", "seeder:status"]);
+    expect(Array.from(setup(null).keys()).sort()).toEqual(["seeder:blob_clean", "seeder:blob_delete", "seeder:blob_list", "seeder:blob_pin", "seeder:blob_pin_list", "seeder:blob_pinned", "seeder:blob_reflect", "seeder:blob_reflect_list", "seeder:blob_unpin", "seeder:peers", "seeder:status"]);
   });
 
   it("answers { ok: true, result } and passes only the parameters each method knows", async () => {
@@ -255,6 +255,10 @@ describe("registerSeederIpc", () => {
     expect(client.call).toHaveBeenLastCalledWith("blob_pin_list", {});
     await handlers.get("seeder:blob_unpin")!({}, { sd_hash: "ab", other: 1 });
     expect(client.call).toHaveBeenLastCalledWith("blob_unpin", { sd_hash: "ab" });
+    await handlers.get("seeder:blob_reflect")!({}, { sd_hash: "ab", servers: ["evil:1"], other: 1 });
+    expect(client.call).toHaveBeenLastCalledWith("blob_reflect", { sd_hash: "ab" });
+    await handlers.get("seeder:blob_reflect_list")!({}, { page: 3 });
+    expect(client.call).toHaveBeenLastCalledWith("blob_reflect_list", {});
     await handlers.get("seeder:blob_pinned")!({}, { page: 3 });
     expect(client.call).toHaveBeenLastCalledWith("blob_pinned", {});
   });
