@@ -13,6 +13,7 @@ Tracking and the removal checklist: bitcoinbrisbane/lbry-desktop#814.
 | `rpc/`, `cmd/seeder/` | #808 (the daemon's own `blob_*` RPCs) |
 | `peer/` | the daemon's blob server, once #826 is fixed there |
 | `dht/`, `announce/` | #806 and #807 (DHT announce, store and peer lookup) |
+| `blobclient/`, `pin/` | #807 (find peers) and #808 (pinning) |
 
 To remove it: delete this folder, its CI workflow (`.github/workflows/sidecar.yml`) and packaging, remove its start and
 stop from the app, and point the settings UI at the daemon's RPC. The app will reach it through `seeder:*` channels named
