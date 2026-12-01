@@ -7,6 +7,16 @@ describe("isEmpty", () => {
     expect(isEmpty({})).toBe(true);
   });
 
+  it("is true for null and undefined, which a claim without meta gives", () => {
+    expect(isEmpty(undefined)).toBe(true);
+    expect(isEmpty(null)).toBe(true);
+  });
+
+  it("is false for the numbers 0 and 1, which are not array positions to match", () => {
+    expect(isEmpty(0)).toBe(false);
+    expect(isEmpty(1)).toBe(false);
+  });
+
   it("is false for objects with keys or non-plain objects", () => {
     expect(isEmpty({ a: 1 })).toBe(false);
     expect(isEmpty(new Date())).toBe(false);
