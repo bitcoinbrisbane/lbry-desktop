@@ -27,7 +27,7 @@ has it. See `build/buildSeeder.js`.
 ## Serving blobs to other nodes
 
 `--blob-listen 0.0.0.0:3334` serves the blobs it holds in the blob exchange protocol (disk only, it never fetches for a
-peer). It is **off unless set**, because it opens a port to the internet; the app does not set it yet. `status` shows
+peer). It is **off unless set**, because it opens a port to the internet. The app sets it (with `--dht-listen`) only when the person turns on "Help seed LBRY content" in Settings. `status` shows
 whether it is serving and how much it has served.
 
 ## Joining the DHT

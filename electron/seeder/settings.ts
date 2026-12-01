@@ -1,0 +1,55 @@
+// TEMPORARY: goes with sidecar/seeder, see bitcoinbrisbane/lbry-desktop#814.
+import fs from "fs";
+import path from "path";
+import { DEFAULT_MAX_BYTES } from "./process";
+
+export const MIN_MAX_BYTES = 100 * 1024 * 1024;
+export const MAX_MAX_BYTES = 10 * 1024 * 1024 * 1024 * 1024;
+
+export type SeederSettings = {
+  // Off until the person turns it on: serving opens a port and announces this machine to the whole network.
+  enabled: boolean;
+  maxBytes: number;
+};
+
+export const DEFAULT_SETTINGS: SeederSettings = { enabled: false, maxBytes: DEFAULT_MAX_BYTES };
+
+// Anything the renderer or the file hands over is checked here, so a bad value never reaches the seeder's flags.
+export function sanitizeSettings(input: unknown, fallback: SeederSettings = DEFAULT_SETTINGS): SeederSettings {
+  const value = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const enabled = typeof value.enabled === "boolean" ? value.enabled : fallback.enabled;
+  const raw = value.maxBytes;
+  const maxBytes =
+    typeof raw === "number" && Number.isSafeInteger(raw) && raw >= MIN_MAX_BYTES && raw <= MAX_MAX_BYTES
+      ? raw
+      : fallback.maxBytes;
+  return { enabled, maxBytes };
+}
+
+// Like sanitizeSettings, but says what was wrong, for a value the person typed.
+export function validateSettings(input: unknown): string | null {
+  const value = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  if ("enabled" in value && typeof value.enabled !== "boolean") return "enabled must be true or false";
+  if ("maxBytes" in value) {
+    const raw = value.maxBytes;
+    if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < MIN_MAX_BYTES || raw > MAX_MAX_BYTES) {
+      return "The disk limit must be between 100 MiB and 10 TiB";
+    }
+  }
+  return null;
+}
+
+export function loadSettings(file: string): SeederSettings {
+  try {
+    return sanitizeSettings(JSON.parse(fs.readFileSync(file, "utf8")));
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(file: string, settings: SeederSettings) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, JSON.stringify(settings), { mode: 0o600 });
+  fs.renameSync(temporary, file);
+}

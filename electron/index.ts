@@ -27,6 +27,8 @@ import { registerWalletIpc } from "./wallet/ipc";
 import { WalletService } from "./wallet/service";
 import { connectHub } from "./wallet/chain";
 import { SeederProcess, seederBinaryPath } from "./seeder/process";
+import { SeederController } from "./seeder/controller";
+import { DEFAULT_SETTINGS } from "./seeder/settings";
 import { registerSeederIpc } from "./seeder/ipc";
 
 // Before anything logs: a closed stdout/stderr must not crash the app (#601).
@@ -79,7 +81,7 @@ const sendToRenderer = (channel, ...args) => {
 let tray;
 let daemon;
 // TEMPORARY: the seeder sidecar, until the daemon has its own (bitcoinbrisbane/lbry-desktop#814).
-let seeder: SeederProcess | null = null;
+let seeder: SeederController | null = null;
 let lbryFirst;
 
 const appState: Record<string, any> = {};
@@ -147,11 +149,17 @@ const startDaemon = async () => {
 // The seeder is optional: with no binary the app carries on, and nothing it does here may stop the app.
 const startSeeder = () => {
   try {
-    seeder = new SeederProcess({
-      binary: seederBinaryPath(process.env, process.platform, process.resourcesPath, __static),
-      blobDirectory: path.join(app.getPath("userData"), "seeder", "blobfiles"),
-    });
-    if (!seeder.start()) seeder = null;
+    const userData = app.getPath("userData");
+    const binary = seederBinaryPath(process.env, process.platform, process.resourcesPath, __static);
+    seeder = new SeederController(path.join(userData, "seeder", "settings.json"), (settings) =>
+      new SeederProcess({
+        binary,
+        blobDirectory: path.join(userData, "seeder", "blobfiles"),
+        maxBytes: settings.maxBytes,
+        serve: settings.enabled,
+      })
+    );
+    seeder.start();
   } catch (error) {
     console.log("Seeder: could not start", error);
     seeder = null;
@@ -384,7 +392,19 @@ ipcMain.on("app:quit", () => {
 const walletStore = new WalletStore(path.join(app.getPath("userData"), "wallet"));
 // Tells the window when the wallet locks or unlocks, including when it locks itself after sitting idle.
 walletStore.onLockChange((status) => sendToRenderer("wallet:lockChanged", status));
-registerSeederIpc(ipcMain, () => (seeder && seeder.running ? seeder.client : null));
+registerSeederIpc(
+  ipcMain,
+  () => (seeder ? seeder.client : null),
+  {
+    get settings() {
+      return seeder ? seeder.settings : DEFAULT_SETTINGS;
+    },
+    get running() {
+      return seeder ? seeder.running : false;
+    },
+    update: (patch) => (seeder ? seeder.update(patch) : Promise.reject(new Error("The seeder is not available"))),
+  }
+);
 registerWalletIpc(ipcMain, walletStore, new WalletService(walletStore, () => connectHub("mainnet", `lbry-desktop/${app.getVersion()}`)));
 
 ipcMain.on("app:setBadge", (event, text) => {

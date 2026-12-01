@@ -7,7 +7,10 @@ import type { DaemonCredentials } from "../daemonAuth";
 import { SeederClient } from "./client";
 
 export const SEEDER_PORT = 5281;
-// Until the settings UI (#811) lets people choose: a few GiB is a fair gift of disk, and never unlimited.
+// Where other nodes fetch blobs (TCP) and find them (UDP). Not 3333 and 4444, which the daemon uses.
+export const BLOB_PORT = 3334;
+export const DHT_PORT = 4445;
+// A few GiB is a fair gift of disk, and never unlimited. The person can change it in the settings.
 export const DEFAULT_MAX_BYTES = 5 * 1024 * 1024 * 1024;
 
 // The part of a child process this needs, so it can be tested without starting one.
@@ -36,6 +39,8 @@ export type SeederOptions = {
   binary: string;
   blobDirectory: string;
   maxBytes?: number;
+  // Serve blobs to other nodes and announce them in the DHT. Off keeps the seeder to storing, with no open port.
+  serve?: boolean;
   port?: number;
   stopTimeoutMs?: number;
   spawn?: SpawnFunction;
@@ -78,6 +83,7 @@ export class SeederProcess {
       // The app holds its end of the pipe open, so if the app dies the seeder goes with it and frees the port.
       "--exit-with-parent",
     ];
+    if (this.options.serve) args.push("--blob-listen", `0.0.0.0:${BLOB_PORT}`, "--dht-listen", `0.0.0.0:${DHT_PORT}`);
     const env = { ...process.env, ADMIN_USERNAME: this.credentials.username, ADMIN_PASSWORD: this.credentials.password };
 
     let child: ChildLike;

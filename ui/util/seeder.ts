@@ -1,0 +1,41 @@
+// TEMPORARY: goes with electron/seeder, see bitcoinbrisbane/lbry-desktop#814.
+// The renderer's side of the seeder (electron/seeder). Every seeder:* channel answers { ok, result } or
+// { ok: false, error: { name, message } }; this turns that back into a resolved or rejected promise.
+type IpcInvoker = { invoke(channel: string, ...args: any[]): Promise<any> };
+
+export type SeederSettings = { enabled: boolean; maxBytes: number; running: boolean };
+
+export type SeederStatus = {
+  blobs: number;
+  size_bytes: number;
+  limit_bytes: number;
+  serving: { listening?: boolean; port?: number; served?: number; [key: string]: unknown };
+  dht: { listening?: boolean; connected?: boolean; nodes?: number; announced?: number; [key: string]: unknown };
+};
+
+export async function seederCall(ipc: IpcInvoker, channel: string, ...args: any[]): Promise<any> {
+  const reply = await ipc.invoke(channel, ...args);
+  if (reply && reply.ok) return reply.result;
+  const error = new Error((reply && reply.error && reply.error.message) || "The seeder did not answer.");
+  error.name = (reply && reply.error && reply.error.name) || "SeederError";
+  throw error;
+}
+
+export const seederApi = (ipc: IpcInvoker) => ({
+  getSettings: (): Promise<SeederSettings> => seederCall(ipc, "seeder:getSettings"),
+  setSettings: (patch: { enabled?: boolean; maxBytes?: number }): Promise<SeederSettings> =>
+    seederCall(ipc, "seeder:setSettings", patch),
+  status: (): Promise<SeederStatus> => seederCall(ipc, "seeder:status"),
+});
+
+export type SeederApi = ReturnType<typeof seederApi>;
+
+const GIB = 1024 * 1024 * 1024;
+export const bytesToGb = (bytes: number) => Math.round((bytes / GIB) * 100) / 100;
+export const gbToBytes = (gb: number) => Math.round(gb * GIB);
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  if (bytes < GIB) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / GIB).toFixed(2)} GB`;
+}

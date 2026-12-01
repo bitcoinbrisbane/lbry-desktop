@@ -1,0 +1,152 @@
+// TEMPORARY: goes with electron/seeder, see bitcoinbrisbane/lbry-desktop#814.
+import * as React from "react";
+// @ts-expect-error - TS2792 - Cannot find module 'electron'.
+import { ipcRenderer } from "electron";
+import Button from "component/button";
+import Card from "component/common/card";
+import { FormField } from "component/common/form";
+import SettingsRow from "component/settingsRow";
+import { seederApi, SeederApi, SeederSettings, SeederStatus, bytesToGb, gbToBytes, formatBytes } from "util/seeder";
+
+// The form components are loosely typed; these keep the props honest here without a directive on every line.
+const Field: any = FormField;
+const Action: any = Button;
+
+const REFRESH_MS = 5000;
+const MIN_GB = 0.1;
+const MAX_GB = 10240;
+
+type Props = {
+  // Tests pass their own.
+  api?: SeederApi;
+  refreshMs?: number;
+};
+
+export default function SettingSeeder(props: Props) {
+  const api = React.useMemo(() => props.api || seederApi(ipcRenderer), [props.api]);
+  const refreshMs = props.refreshMs ?? REFRESH_MS;
+  const [settings, setSettings] = React.useState<SeederSettings | null>(null);
+  const [status, setStatus] = React.useState<SeederStatus | null>(null);
+  const [limit, setLimit] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const reload = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const load = React.useCallback(async () => {
+    try {
+      const next = await api.getSettings();
+      setSettings(next);
+      setLimit((current) => (current === "" ? String(bytesToGb(next.maxBytes)) : current));
+      setStatus(next.running ? await api.status() : null);
+    } catch {
+      // Not answering is shown as "not running" below.
+      setStatus(null);
+    }
+  }, [api]);
+
+  React.useEffect(() => {
+    load();
+    const timer = setInterval(load, refreshMs);
+    return () => {
+      clearInterval(timer);
+      if (reload.current) clearTimeout(reload.current);
+    };
+  }, [load, refreshMs]);
+
+  async function save(patch: { enabled?: boolean; maxBytes?: number }) {
+    setSaving(true);
+    setError(null);
+    try {
+      const next = await api.setSettings(patch);
+      setSettings(next);
+      setLimit(String(bytesToGb(next.maxBytes)));
+      setStatus(null);
+      // The seeder restarts, so give it a moment before asking how it is.
+      reload.current = setTimeout(load, 1000);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const gb = Number(limit);
+  const limitValid = limit.trim() !== "" && Number.isFinite(gb) && gb >= MIN_GB && gb <= MAX_GB;
+  const limitChanged = settings !== null && limitValid && gbToBytes(gb) !== settings.maxBytes;
+
+  let statusLine: string;
+  if (!settings) statusLine = __("Loading...");
+  else if (!settings.running) statusLine = __("The seeder is not running.");
+  else if (!status) statusLine = __("Starting...");
+  else {
+    const held = __("%count% blobs held, %size% of %limit% used.", {
+      count: status.blobs,
+      size: formatBytes(status.size_bytes),
+      limit: formatBytes(status.limit_bytes),
+    });
+    if (!settings.enabled) statusLine = `${held} ${__("Not sharing with others.")}`;
+    else if (status.dht && status.dht.connected)
+      statusLine = `${held} ${__("Sharing. Found %nodes% nodes on the network.", { nodes: status.dht.nodes || 0 })}`;
+    else statusLine = `${held} ${__("Sharing, still joining the network.")}`;
+  }
+
+  return (
+    <>
+      <div className="card__title-section">
+        <h2 className="card__title">{__("Seeding")}</h2>
+      </div>
+      <Card
+        isBodyList
+        body={
+          <>
+            <SettingsRow
+              title={__("Help seed LBRY content")}
+              subtitle={__(
+                "Share the content you keep on this computer with other people. This opens TCP port 3334 and UDP port 4445 and tells the network this computer's address. Other people can reach it only if those ports are forwarded on your router."
+              )}
+              footer={<p className="help">{statusLine}</p>}
+            >
+              <Field
+                type="checkbox"
+                name="seeder_enabled"
+                checked={!!settings && settings.enabled}
+                disabled={!settings || saving}
+                onChange={() => settings && save({ enabled: !settings.enabled })}
+              />
+            </SettingsRow>
+            <SettingsRow
+              title={__("Disk limit")}
+              multirow
+              subtitle={__("The most disk space the seeder may use for blobs, in GB. The oldest are removed first.")}
+              footer={error ? <p className="help--error">{error}</p> : undefined}
+            >
+              <Field
+                name="seeder_max_gb"
+                type="number"
+                min={MIN_GB}
+                max={MAX_GB}
+                step="any"
+                value={limit}
+                disabled={!settings || saving}
+                onChange={(e: any) => setLimit(e.target.value)}
+                inputButton={
+                  <Action
+                    button="primary"
+                    label={__("Save")}
+                    disabled={!limitChanged || saving}
+                    onClick={() => save({ maxBytes: gbToBytes(gb) })}
+                  />
+                }
+              />
+              {limit !== "" && !limitValid && (
+                <p className="help--error">
+                  {__("Enter a limit between %min% and %max% GB.", { min: MIN_GB, max: MAX_GB })}
+                </p>
+              )}
+            </SettingsRow>
+          </>
+        }
+      />
+    </>
+  );
+}

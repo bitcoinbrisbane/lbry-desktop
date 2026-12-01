@@ -1,5 +1,13 @@
 // TEMPORARY: goes with sidecar/seeder, see bitcoinbrisbane/lbry-desktop#814.
 import type { SeederClient } from "./client";
+import type { SeederSettings } from "./settings";
+
+// The part of the controller this needs.
+export interface SettingsSource {
+  settings: SeederSettings;
+  running: boolean;
+  update(patch: unknown): Promise<SeederSettings>;
+}
 
 // The part of Electron's ipcMain this needs, so the handlers can be tested without Electron.
 export interface IpcHandleRegistry {
@@ -9,7 +17,7 @@ export interface IpcHandleRegistry {
 // The channels are named after the seeder's RPC methods, which are the daemon's names, so when the daemon takes over
 // only this file changes. Every one answers { ok: true, result } or { ok: false, error: { name, message } }, as the
 // wallet:* channels do.
-export function registerSeederIpc(ipcMain: IpcHandleRegistry, getClient: () => SeederClient | null) {
+export function registerSeederIpc(ipcMain: IpcHandleRegistry, getClient: () => SeederClient | null, settings?: SettingsSource) {
   const handle = (channel: string, method: string, pick: (params: any) => Record<string, unknown>) =>
     ipcMain.handle(channel, async (_event, params) => {
       const client = getClient();
@@ -27,4 +35,24 @@ export function registerSeederIpc(ipcMain: IpcHandleRegistry, getClient: () => S
   handle("seeder:blob_list", "blob_list", (params) => ({ page: params.page, page_size: params.page_size }));
   handle("seeder:blob_delete", "blob_delete", (params) => ({ blob_hash: params.blob_hash }));
   handle("seeder:blob_clean", "blob_clean", () => ({}));
+
+  // The person's choices, kept by the main process. They are not the seeder's RPCs: the daemon will have its own
+  // settings, so these are the part to point at the daemon's settings when it takes over.
+  if (settings) {
+    ipcMain.handle("seeder:getSettings", () => ({ ok: true, result: { ...settings.settings, running: settings.running } }));
+    ipcMain.handle("seeder:setSettings", async (_event, params) => {
+      const patch = (params || {}) as Record<string, unknown>;
+      try {
+        // Only these two, so the renderer cannot send anything else.
+        const next = await settings.update({
+          ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+          ...(patch.maxBytes !== undefined ? { maxBytes: patch.maxBytes } : {}),
+        });
+        return { ok: true, result: { ...next, running: settings.running } };
+      } catch (e) {
+        const error = e as Error;
+        return { ok: false, error: { name: error.name, message: error.message } };
+      }
+    });
+  }
 }

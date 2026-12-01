@@ -1,0 +1,149 @@
+/**
+ * @jest-environment jsdom
+ */
+// TEMPORARY: goes with electron/seeder, see bitcoinbrisbane/lbry-desktop#814.
+import * as React from "react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+
+jest.mock("component/button", () => {
+  const MockReact = require("react");
+  return {
+    __esModule: true,
+    default: (props: any) =>
+      MockReact.createElement("button", { onClick: props.onClick, disabled: props.disabled }, props.label),
+  };
+});
+jest.mock("component/common/card", () => ({
+  __esModule: true,
+  default: (props: any) => props.body,
+}));
+jest.mock("component/settingsRow", () => {
+  const MockReact = require("react");
+  return {
+    __esModule: true,
+    default: (props: any) =>
+      MockReact.createElement("div", null, props.title, props.subtitle, props.children, props.footer),
+  };
+});
+jest.mock("component/common/form", () => {
+  const MockReact = require("react");
+  return {
+    __esModule: true,
+    FormField: (props: any) =>
+      props.type === "checkbox"
+        ? MockReact.createElement("input", {
+            "data-testid": props.name,
+            type: "checkbox",
+            checked: props.checked,
+            disabled: props.disabled,
+            onChange: props.onChange,
+          })
+        : MockReact.createElement(
+            "span",
+            null,
+            MockReact.createElement("input", {
+              "data-testid": props.name,
+              type: props.type,
+              value: props.value,
+              disabled: props.disabled,
+              onChange: props.onChange,
+            }),
+            props.inputButton
+          ),
+  };
+});
+
+import SettingSeeder from "../../component/settingSeeder/view";
+
+const GIB = 1024 * 1024 * 1024;
+const status = (extra: any = {}) => ({
+  blobs: 12,
+  size_bytes: 3 * GIB,
+  limit_bytes: 5 * GIB,
+  serving: { listening: true },
+  dht: { listening: true, connected: true, nodes: 40 },
+  ...extra,
+});
+
+function makeApi(settings: any, overrides: any = {}): any {
+  return {
+    getSettings: jest.fn().mockResolvedValue(settings),
+    status: jest.fn().mockResolvedValue(status()),
+    setSettings: jest.fn(async (patch: any) => ({ ...settings, ...patch })),
+    ...overrides,
+  };
+}
+
+async function renderIt(api: any) {
+  const view = render(<SettingSeeder api={api} refreshMs={100000} />);
+  await act(async () => {});
+  return view;
+}
+
+describe("SettingSeeder", () => {
+  it("shows what it holds and that it is not sharing while off", async () => {
+    await renderIt(makeApi({ enabled: false, maxBytes: 5 * GIB, running: true }));
+    expect(screen.getByText(/12 blobs held, 3\.00 GB of 5\.00 GB used\. Not sharing with others\./)).toBeTruthy();
+    expect((screen.getByTestId("seeder_enabled") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByTestId("seeder_max_gb") as HTMLInputElement).value).toBe("5");
+  });
+
+  it("says which ports it opens before the person turns it on", async () => {
+    await renderIt(makeApi({ enabled: false, maxBytes: 5 * GIB, running: true }));
+    expect(screen.getByText(/TCP port 3334 and UDP port 4445/)).toBeTruthy();
+  });
+
+  it("turns seeding on", async () => {
+    const api = makeApi({ enabled: false, maxBytes: 5 * GIB, running: true });
+    await renderIt(api);
+    fireEvent.click(screen.getByTestId("seeder_enabled"));
+    await waitFor(() => expect(api.setSettings).toHaveBeenCalledWith({ enabled: true }));
+  });
+
+  it("shows the network once it is on and joined", async () => {
+    await renderIt(makeApi({ enabled: true, maxBytes: 5 * GIB, running: true }));
+    expect(screen.getByText(/Sharing\. Found 40 nodes on the network\./)).toBeTruthy();
+  });
+
+  it("says it is still joining before the DHT answers", async () => {
+    const api = makeApi(
+      { enabled: true, maxBytes: 5 * GIB, running: true },
+      { status: jest.fn().mockResolvedValue(status({ dht: { listening: true, connected: false } })) }
+    );
+    await renderIt(api);
+    expect(screen.getByText(/Sharing, still joining the network\./)).toBeTruthy();
+  });
+
+  it("saves a new limit in bytes, and only when it is valid", async () => {
+    const api = makeApi({ enabled: false, maxBytes: 5 * GIB, running: true });
+    await renderIt(api);
+    const save = screen.getByText("Save") as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+
+    fireEvent.change(screen.getByTestId("seeder_max_gb"), { target: { value: "0.01" } });
+    expect((screen.getByText("Save") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Enter a limit between/)).toBeTruthy();
+
+    fireEvent.change(screen.getByTestId("seeder_max_gb"), { target: { value: "20" } });
+    expect((screen.getByText("Save") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(api.setSettings).toHaveBeenCalledWith({ maxBytes: 20 * GIB }));
+  });
+
+  it("shows the error when the settings cannot be saved", async () => {
+    const api = makeApi(
+      { enabled: false, maxBytes: 5 * GIB, running: true },
+      { setSettings: jest.fn().mockRejectedValue(new Error("The disk limit must be between 100 MiB and 10 TiB")) }
+    );
+    await renderIt(api);
+    fireEvent.click(screen.getByTestId("seeder_enabled"));
+    await waitFor(() => expect(screen.getByText(/The disk limit must be between/)).toBeTruthy());
+  });
+
+  it("says so when the seeder is not running, and does not ask it for a status", async () => {
+    const api = makeApi({ enabled: false, maxBytes: 5 * GIB, running: false });
+    await renderIt(api);
+    expect(screen.getByText("The seeder is not running.")).toBeTruthy();
+    expect(api.status).not.toHaveBeenCalled();
+  });
+});

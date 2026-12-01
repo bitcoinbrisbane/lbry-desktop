@@ -5,6 +5,7 @@ import SettingAppearance from "component/settingAppearance";
 import SettingContent from "component/settingContent";
 import SettingSystem from "component/settingSystem";
 import SettingStorage from "component/settingStorage";
+import SettingSeeder from "component/settingSeeder";
 
 type DaemonSettings = {
   download_dir: string;
@@ -57,6 +58,8 @@ class SettingsPage extends React.PureComponent<Props> {
             <SettingSystem />
             {/* @ts-expect-error - TS2739 (ts-migration) */}
             <SettingStorage />
+            {/* TEMPORARY, see #814 */}
+            <SettingSeeder />
           </div>
         )}
       </Page>
