@@ -158,3 +158,95 @@ func TestStopsWhileWaitingToRetry(t *testing.T) {
 		t.Fatal("reported connected without ever bootstrapping")
 	}
 }
+
+type liveStore struct {
+	mutex  sync.Mutex
+	hashes []string
+}
+
+func (store *liveStore) Hashes() []string {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	return append([]string(nil), store.hashes...)
+}
+
+func (store *liveStore) add(h string) {
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+	store.hashes = append(store.hashes, h)
+}
+
+func TestATriggerAnnouncesOnlyTheNewBlobsAtOnceAndManyMakeOneRound(t *testing.T) {
+	node := &fakeNode{}
+	store := &liveStore{hashes: []string{hash("a")}}
+	announcer := &Announcer{Node: node, Store: store, TCPPort: 3334, Interval: time.Hour, Settle: 50 * time.Millisecond}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go announcer.Run(ctx)
+	waitFor(t, "the first round", func() bool { return node.roundCount() == 1 })
+
+	// Two blobs arrive close together, and the trigger is pulled for each: one round, with just the new blobs.
+	store.add(hash("b"))
+	announcer.Trigger()
+	store.add(hash("c"))
+	announcer.Trigger()
+	waitFor(t, "the triggered round", func() bool { return node.roundCount() >= 2 })
+	time.Sleep(300 * time.Millisecond)
+	node.mutex.Lock()
+	defer node.mutex.Unlock()
+	if len(node.rounds) != 2 {
+		t.Fatalf("%d rounds, want 2 (one at start, one triggered)", len(node.rounds))
+	}
+	if len(node.rounds[1]) != 2 {
+		t.Fatalf("the triggered round announced %d blobs, want only the 2 new ones", len(node.rounds[1]))
+	}
+}
+
+func TestATriggerWithNothingNewAnnouncesNothing(t *testing.T) {
+	node := &fakeNode{}
+	store := &liveStore{hashes: []string{hash("a")}}
+	announcer := &Announcer{Node: node, Store: store, Interval: time.Hour, Settle: 20 * time.Millisecond}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go announcer.Run(ctx)
+	waitFor(t, "the first round", func() bool { return node.roundCount() == 1 })
+	announcer.Trigger()
+	time.Sleep(300 * time.Millisecond)
+	node.mutex.Lock()
+	defer node.mutex.Unlock()
+	// The round ran (it is counted) but found nothing new, so the DHT was not asked to announce anything.
+	if len(node.rounds) != 1 || announcer.Status().Rounds != 2 {
+		t.Fatalf("announce calls %d, rounds %d", len(node.rounds), announcer.Status().Rounds)
+	}
+}
+
+func TestTheHourlyRoundAnnouncesEverythingAgain(t *testing.T) {
+	node := &fakeNode{}
+	store := &liveStore{hashes: []string{hash("a"), hash("b")}}
+	announcer := &Announcer{Node: node, Store: store, Interval: 80 * time.Millisecond}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go announcer.Run(ctx)
+	waitFor(t, "two timed rounds", func() bool { return node.roundCount() >= 2 })
+	node.mutex.Lock()
+	defer node.mutex.Unlock()
+	if len(node.rounds[1]) != 2 {
+		t.Fatalf("the second timed round announced %d blobs, want all 2", len(node.rounds[1]))
+	}
+}
+
+func TestTriggerNeverBlocksWithoutARunningAnnouncer(t *testing.T) {
+	announcer := &Announcer{Node: &fakeNode{}, Store: fakeStore{}}
+	done := make(chan struct{})
+	go func() {
+		for i := 0; i < 100; i++ {
+			announcer.Trigger()
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Trigger blocked")
+	}
+}

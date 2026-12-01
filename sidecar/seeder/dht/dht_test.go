@@ -625,3 +625,35 @@ func TestNodesListsTheRoutingTableNewestFirstAndCapped(t *testing.T) {
 		t.Fatalf("%+v", all[0])
 	}
 }
+
+func TestOnlyRequestsFromNodesWeNeverContactedCountAsReachedFromOutside(t *testing.T) {
+	n := testNet{t: t}
+	a, b := n.node(), n.node()
+
+	// b asks a, which has never sent b anything: a was reached unasked.
+	if err := b.Ping(context5(t), a.Addr()); err != nil {
+		t.Fatal(err)
+	}
+	if count, last := a.Inbound(); count != 1 || last.IsZero() {
+		t.Fatalf("count %d, last %v", count, last)
+	}
+	// b only ever got an answer from a, which does not show anything about b's port.
+	if count, _ := b.Inbound(); count != 0 {
+		t.Fatalf("b counted %d", count)
+	}
+
+	// Once a has asked b, a request from b could come back through the hole a's own traffic opened.
+	if err := a.Ping(context5(t), b.Addr()); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Ping(context5(t), a.Addr()); err != nil {
+		t.Fatal(err)
+	}
+	if count, _ := a.Inbound(); count != 1 {
+		t.Fatalf("a counted %d, want still 1", count)
+	}
+	// b had asked a first, so a's later request to b does not count for b either.
+	if count, _ := b.Inbound(); count != 0 {
+		t.Fatalf("b counted %d, want 0", count)
+	}
+}

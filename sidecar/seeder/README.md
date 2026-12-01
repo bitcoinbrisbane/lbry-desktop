@@ -79,6 +79,18 @@ server asks for that belong to the stream. It returns a job; `blob_reflect_list`
 chooses the servers. The handshake was checked against `reflector.lbry.com:5566` (it answers `{"version":1}`); nothing was
 uploaded there.
 
+## Reachability
+
+`status` has a `reachability` section for each port (`tcp` for blobs, `udp` for the DHT): `off` (not open), `reachable`
+(something from outside reached it in the last 24 hours) or `unknown` (open, but nothing from outside has reached it
+yet). It is judged only from what actually arrived, so it never says a port is closed: nobody may have tried.
+
+- **UDP:** a DHT request from an address this node had not sent anything to. A reply to something we sent could come back
+  through a hole our own traffic opened, so it proves nothing; a request from a stranger cannot. (UDP addresses can be
+  forged, so this is a hint, not proof.)
+- **TCP:** a blob connection from a public address (not loopback, private or link-local, unless `--dht-allow-private`
+  says the network is private).
+
 ## Running it
 
 ```

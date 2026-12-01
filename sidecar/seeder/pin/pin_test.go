@@ -479,3 +479,38 @@ func TestAPinThatWouldFillTheDiskWithPinsIsRefusedWithAMessage(t *testing.T) {
 		t.Fatal("a refused pin was kept")
 	}
 }
+
+func TestOnStoredIsCalledWhenAJobStoredBlobsAndNotWhenItStoredNothing(t *testing.T) {
+	s := makeStream(t, 2)
+	address := serve(t, s.all()...)
+	pinner := newPinner(t, 1<<30)
+	stored := make(chan struct{}, 4)
+	pinner.OnStored = func() { stored <- struct{}{} }
+
+	pinner.Start(s.sdHash, []string{address})
+	wait(t, pinner, s.sdHash)
+	select {
+	case <-stored:
+	case <-time.After(2 * time.Second):
+		t.Fatal("OnStored was not called after a job that stored blobs")
+	}
+
+	// A second pin of the same stream has everything already, so there is nothing new to announce.
+	pinner.Start(s.sdHash, []string{address})
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, job := range pinner.List() {
+			if job.SDHash == s.sdHash && job.State == "done" && !job.Finished.IsZero() && job.Started.After(time.Now().Add(-2*time.Second)) {
+				goto settled
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+settled:
+	time.Sleep(100 * time.Millisecond)
+	select {
+	case <-stored:
+		t.Fatal("OnStored was called for a job that stored nothing")
+	default:
+	}
+}

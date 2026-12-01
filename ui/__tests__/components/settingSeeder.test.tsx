@@ -166,4 +166,43 @@ describe("SettingSeeder", () => {
     await renderIt(makeApi({ enabled: true, maxBytes: 5 * GIB, running: true }));
     expect(screen.getByText("Nothing yet.")).toBeTruthy();
   });
+
+  const withReach = (tcp: string, udp: string) =>
+    makeApi(
+      { enabled: true, maxBytes: 5 * GIB, running: true },
+      { status: jest.fn().mockResolvedValue(status({ reachability: { tcp: { state: tcp }, udp: { state: udp } } })) }
+    );
+
+  it("says it is reachable when both ports have been reached from outside", async () => {
+    await renderIt(withReach("reachable", "reachable"));
+    expect(screen.getByText(/Reachable from outside: other people can find you/)).toBeTruthy();
+  });
+
+  it("says nobody has reached it yet, and what to do, rather than that it is closed", async () => {
+    await renderIt(withReach("unknown", "unknown"));
+    expect(screen.getByText(/Nobody from outside has reached you yet.*forward TCP 3334 and UDP 4445/)).toBeTruthy();
+    expect(screen.queryByText(/closed|blocked/i)).toBeNull();
+  });
+
+  it("tells apart a reachable DHT port from a reachable download port", async () => {
+    const udpOnly = await renderIt(withReach("unknown", "reachable"));
+    expect(screen.getByText(/nobody has reached TCP 3334 to download yet/)).toBeTruthy();
+    udpOnly.unmount();
+    await renderIt(withReach("reachable", "unknown"));
+    expect(screen.getByText(/nobody has reached UDP 4445 yet/)).toBeTruthy();
+  });
+
+  it("says nothing about reachability while seeding is off", async () => {
+    await renderIt(
+      makeApi(
+        { enabled: false, maxBytes: 5 * GIB, running: true },
+        {
+          status: jest
+            .fn()
+            .mockResolvedValue(status({ reachability: { tcp: { state: "off" }, udp: { state: "off" } } })),
+        }
+      )
+    );
+    expect(screen.queryByText(/reached you|Reachable from outside|reached TCP|reached UDP/)).toBeNull();
+  });
 });

@@ -111,6 +111,25 @@ export default function SettingSeeder(props: Props) {
     else statusLine = `${held} ${__("Sharing, still joining the network.")}`;
   }
 
+  // Which of the two ports have been reached from outside. Only said once seeding is on and the seeder answers.
+  let reachLine: string | null = null;
+  if (settings && settings.enabled && settings.running && status && status.reachability) {
+    const { tcp, udp } = status.reachability;
+    if (tcp.state === "reachable" && udp.state === "reachable") {
+      reachLine = __("Reachable from outside: other people can find you and download from you.");
+    } else if (tcp.state === "reachable") {
+      reachLine = __("People have downloaded from you (TCP 3334), but nobody has reached UDP 4445 yet.");
+    } else if (udp.state === "reachable") {
+      reachLine = __(
+        "People can find you (UDP 4445), but nobody has reached TCP 3334 to download yet. If this stays so, forward TCP 3334 on your router."
+      );
+    } else {
+      reachLine = __(
+        "Nobody from outside has reached you yet. That is normal at first. If it stays so, forward TCP 3334 and UDP 4445 on your router."
+      );
+    }
+  }
+
   return (
     <>
       <div className="card__title-section">
@@ -125,7 +144,12 @@ export default function SettingSeeder(props: Props) {
               subtitle={__(
                 "Share the content you keep on this computer with other people. This opens TCP port 3334 and UDP port 4445 and tells the network this computer's address. Other people can reach it only if those ports are forwarded on your router."
               )}
-              footer={<p className="help">{statusLine}</p>}
+              footer={
+                <>
+                  <p className="help">{statusLine}</p>
+                  {reachLine && <p className="help">{reachLine}</p>}
+                </>
+              }
             >
               <Field
                 type="checkbox"

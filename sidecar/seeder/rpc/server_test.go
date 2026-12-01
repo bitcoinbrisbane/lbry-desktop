@@ -490,3 +490,25 @@ func TestReflectingRefusesWhatTheReflectorRefuses(t *testing.T) {
 		t.Fatalf("%+v", out.Error)
 	}
 }
+
+func TestStatusReportsReachability(t *testing.T) {
+	f := newFixture(t, 0)
+	var off struct {
+		Reachability map[string]map[string]any `json:"reachability"`
+	}
+	json.Unmarshal(f.call(t, "status", nil).Result, &off)
+	if off.Reachability["tcp"]["state"] != "off" || off.Reachability["udp"]["state"] != "off" {
+		t.Fatalf("%+v", off.Reachability)
+	}
+
+	f.rpc.SetReachability(func() map[string]any {
+		return map[string]any{"tcp": map[string]any{"state": "reachable", "inbound": 3}, "udp": map[string]any{"state": "unknown"}}
+	})
+	var on struct {
+		Reachability map[string]map[string]any `json:"reachability"`
+	}
+	json.Unmarshal(f.call(t, "status", nil).Result, &on)
+	if on.Reachability["tcp"]["state"] != "reachable" || on.Reachability["udp"]["state"] != "unknown" {
+		t.Fatalf("%+v", on.Reachability)
+	}
+}

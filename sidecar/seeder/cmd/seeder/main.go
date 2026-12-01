@@ -27,6 +27,7 @@ import (
 	"lbry/seeder/nodeid"
 	"lbry/seeder/peer"
 	"lbry/seeder/pin"
+	"lbry/seeder/reach"
 	"lbry/seeder/reflector"
 	"lbry/seeder/rpc"
 )
@@ -102,7 +103,7 @@ func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen, dhtList
 			return fmt.Errorf("--blob-listen: %w", err)
 		}
 		blobPort = blobListener.Addr().(*net.TCPAddr).Port
-		peerServer = peer.NewServer(store, peer.Options{})
+		peerServer = peer.NewServer(store, peer.Options{CountPrivate: dhtAllowPrivate})
 		go peerServer.Serve(blobListener)
 		defer peerServer.Close()
 		fmt.Println("Serving blobs on", blobListener.Addr())
@@ -134,8 +135,31 @@ func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen, dhtList
 		rpcServer.SetReflector(reflecting)
 	}
 
-	// What the Peers page shows: who has connected for blobs, and the nodes the DHT knows.
+	// The DHT node, once it has started (nil while the DHT is off).
 	var dhtNode *dht.Node
+
+	// Whether the ports have been reached from outside, from what has actually reached them. Never "closed": nobody
+	// may have tried yet, so the answers are reachable, unknown and off.
+	rpcServer.SetReachability(func() map[string]any {
+		now := time.Now()
+		tcp := map[string]any{"state": reach.State(false, 0, time.Time{}, now)}
+		if peerServer != nil {
+			stats := peerServer.Stats()
+			tcp = map[string]any{
+				"state":     reach.State(true, stats.ExternalConnections, stats.LastExternal, now),
+				"inbound":   stats.ExternalConnections,
+				"last_seen": stats.LastExternal,
+			}
+		}
+		udp := map[string]any{"state": reach.State(false, 0, time.Time{}, now)}
+		if dhtNode != nil {
+			count, last := dhtNode.Inbound()
+			udp = map[string]any{"state": reach.State(true, count, last, now), "inbound": count, "last_seen": last}
+		}
+		return map[string]any{"tcp": tcp, "udp": udp}
+	})
+
+	// What the Peers page shows: who has connected for blobs, and the nodes the DHT knows.
 	rpcServer.SetPeers(func() map[string]any {
 		clients := []peer.Client{}
 		if peerServer != nil {
@@ -178,6 +202,8 @@ func run(listen, blobDir string, maxBytes int64, nodeIDFile, blobListen, dhtList
 		rpcServer.SetPinner(pinner)
 
 		announcer := &announce.Announcer{Node: node, Store: store, TCPPort: blobPort}
+		// A pinned stream is announced when it arrives, not at the next hourly round.
+		pinner.OnStored = announcer.Trigger
 		announcing, stopAnnouncing := context.WithCancel(context.Background())
 		defer stopAnnouncing()
 		go announcer.Run(announcing)

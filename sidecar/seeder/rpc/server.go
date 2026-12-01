@@ -58,6 +58,7 @@ type Server struct {
 	pinner   Pinner
 	reflect  Reflecting
 	peers    func() map[string]any
+	reach    func() map[string]any
 }
 
 // SetDHT tells status how the DHT node is doing. Without it status says it is not on the DHT.
@@ -73,6 +74,11 @@ func (server *Server) SetPinner(pinner Pinner) {
 // SetReflector turns on blob_reflect. Without it reflecting says no reflector servers are set.
 func (server *Server) SetReflector(reflect Reflecting) {
 	server.reflect = reflect
+}
+
+// SetReachability tells status whether the blob and DHT ports have been reached from outside. Without it both are off.
+func (server *Server) SetReachability(reach func() map[string]any) {
+	server.reach = reach
 }
 
 // SetPeers tells peers what to list: the nodes the DHT knows and the peers that have connected.
@@ -190,7 +196,12 @@ func (server *Server) call(method string, params json.RawMessage) (any, *rpcErro
 		if server.dht != nil {
 			dht = server.dht()
 		}
+		reachability := map[string]any{"tcp": map[string]any{"state": "off"}, "udp": map[string]any{"state": "off"}}
+		if server.reach != nil {
+			reachability = server.reach()
+		}
 		return map[string]any{
+			"reachability": reachability,
 			"blobs":        server.store.Count(),
 			"size_bytes":   server.store.Size(),
 			"limit_bytes":  server.store.Limit(),

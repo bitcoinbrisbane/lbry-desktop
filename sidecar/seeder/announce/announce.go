@@ -42,8 +42,32 @@ type Announcer struct {
 	MaxRetry    time.Duration
 	Concurrency int
 
-	mutex  sync.Mutex
-	status Status
+	// Settle is how long after a Trigger before the round starts, so several blobs stored together are announced
+	// together. Two seconds when zero.
+	Settle time.Duration
+
+	mutex     sync.Mutex
+	status    Status
+	trigger   chan struct{}
+	announced map[string]bool // blobs a round has already announced, so a triggered round does only the new ones
+}
+
+func (announcer *Announcer) triggers() chan struct{} {
+	announcer.mutex.Lock()
+	defer announcer.mutex.Unlock()
+	if announcer.trigger == nil {
+		announcer.trigger = make(chan struct{}, 1)
+	}
+	return announcer.trigger
+}
+
+// Trigger asks for the blobs stored since the last round to be announced now, instead of at the next hourly round.
+// It never blocks, and many calls close together make one round.
+func (announcer *Announcer) Trigger() {
+	select {
+	case announcer.triggers() <- struct{}{}:
+	default:
+	}
 }
 
 func (announcer *Announcer) Status() Status {
@@ -85,30 +109,67 @@ func (announcer *Announcer) Run(ctx context.Context) {
 	announcer.status.Connected = true
 	announcer.mutex.Unlock()
 
+	settle := announcer.Settle
+	if settle <= 0 {
+		settle = 2 * time.Second
+	}
+	trigger := announcer.triggers()
+	onlyNew := false
 	for {
-		announcer.round(ctx, concurrency)
-		if !sleep(ctx, interval) {
+		announcer.round(ctx, concurrency, onlyNew)
+		timer := time.NewTimer(interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
 			return
+		case <-timer.C:
+			onlyNew = false // the hourly round announces everything again: nodes forget after a day
+		case <-trigger:
+			timer.Stop()
+			if !sleep(ctx, settle) {
+				return
+			}
+			select { // more may have been stored while it settled: that is the same round
+			case <-trigger:
+			default:
+			}
+			onlyNew = true
 		}
 	}
 }
 
-func (announcer *Announcer) round(ctx context.Context, concurrency int) {
+func (announcer *Announcer) round(ctx context.Context, concurrency int, onlyNew bool) {
 	var hashes []dht.ID
+	var texts []string
+	announcer.mutex.Lock()
+	if announcer.announced == nil || !onlyNew {
+		announcer.announced = map[string]bool{}
+	}
+	announcer.mutex.Unlock()
 	for _, text := range announcer.Store.Hashes() {
 		raw, err := hex.DecodeString(text)
 		if err != nil || len(raw) != dht.HashSize {
 			continue
 		}
+		announcer.mutex.Lock()
+		done := announcer.announced[text]
+		announcer.mutex.Unlock()
+		if onlyNew && done {
+			continue
+		}
 		var id dht.ID
 		copy(id[:], raw)
 		hashes = append(hashes, id)
+		texts = append(texts, text)
 	}
 	announced, failed := 0, 0
 	if len(hashes) > 0 {
 		announced, failed = announcer.Node.AnnounceAll(ctx, hashes, announcer.TCPPort, concurrency)
 	}
 	announcer.mutex.Lock()
+	for _, text := range texts {
+		announcer.announced[text] = true
+	}
 	announcer.status.Rounds++
 	announcer.status.LastAnnounced = announced
 	announcer.status.LastFailed = failed

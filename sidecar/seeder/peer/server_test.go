@@ -384,3 +384,39 @@ type fakeConn struct {
 }
 
 func (c fakeConn) RemoteAddr() net.Addr { return c.addr }
+
+func TestOnlyAConnectionFromOutsideTheLocalNetworkCountsAsReachable(t *testing.T) {
+	// The test connects from 127.0.0.1, which is not outside: it must not count.
+	local := start(t, Options{})
+	local.connect(t)
+	time.Sleep(50 * time.Millisecond)
+	if stats := local.server.Stats(); stats.ExternalConnections != 0 || !stats.LastExternal.IsZero() {
+		t.Fatalf("%+v", stats)
+	}
+
+	// On a private network (or a test) every connection counts.
+	private := start(t, Options{CountPrivate: true})
+	private.connect(t)
+	deadline := time.Now().Add(2 * time.Second)
+	for private.server.Stats().ExternalConnections < 1 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if stats := private.server.Stats(); stats.ExternalConnections != 1 || stats.LastExternal.IsZero() {
+		t.Fatalf("%+v", stats)
+	}
+}
+
+func TestPublicAddress(t *testing.T) {
+	for address, want := range map[string]bool{
+		"8.8.8.8": true, "203.0.113.5": true, "2606:4700::1111": true,
+		"127.0.0.1": false, "10.1.2.3": false, "192.168.1.5": false, "172.16.0.1": false,
+		"169.254.1.1": false, "0.0.0.0": false, "224.0.0.1": false, "::1": false, "fe80::1": false, "fd00::1": false,
+	} {
+		if got := publicAddress(net.ParseIP(address)); got != want {
+			t.Errorf("%s: got %v, want %v", address, got, want)
+		}
+	}
+	if publicAddress(nil) {
+		t.Error("nil is not public")
+	}
+}

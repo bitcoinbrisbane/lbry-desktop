@@ -5,7 +5,12 @@ type IpcInvoker = { invoke(channel: string, ...args: any[]): Promise<any> };
 
 export type SeederSettings = { enabled: boolean; maxBytes: number; running: boolean };
 
+// What the seeder has seen reach each port from outside. "unknown" is not "closed": nobody may have tried yet.
+export type SeederReach = { state: "off" | "unknown" | "reachable"; inbound?: number; last_seen?: string };
+export type SeederReachability = { tcp: SeederReach; udp: SeederReach };
+
 export type SeederStatus = {
+  reachability?: SeederReachability;
   blobs: number;
   size_bytes: number;
   limit_bytes: number;

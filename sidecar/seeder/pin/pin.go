@@ -66,6 +66,8 @@ type Pinner struct {
 	Fetcher     Fetcher
 	MaxJobs     int
 	Concurrency int
+	// OnStored is called when a job that stored blobs ends, so they can be announced at once. It must not block.
+	OnStored func()
 
 	mutex   sync.Mutex
 	jobs    map[string]*job
@@ -200,6 +202,14 @@ func (pinner *Pinner) run(current *job) {
 }
 
 func (pinner *Pinner) finish(current *job, err error) {
+	defer func() {
+		pinner.mutex.Lock()
+		stored := current.Bytes > 0
+		pinner.mutex.Unlock()
+		if stored && pinner.OnStored != nil {
+			pinner.OnStored()
+		}
+	}()
 	pinner.update(current, func(j *Job) {
 		if j.State != "running" {
 			return

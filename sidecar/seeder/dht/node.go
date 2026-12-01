@@ -95,7 +95,18 @@ type Node struct {
 	group     sync.WaitGroup
 
 	announced atomic.Int64
+
+	// Who has reached us unasked: a request from an address we never sent anything to cannot have come back through
+	// a NAT mapping our own traffic opened, so it shows the port is reachable from outside.
+	reachMutex  sync.Mutex
+	contacted   map[string]struct{}
+	inbound     int64
+	lastInbound time.Time
 }
+
+// maxContacted bounds the memory of who we have sent to. When it is full the memory starts again, which can only
+// make a recent contact count as an unasked request once.
+const maxContacted = 8192
 
 // New makes a node. It does not use the network: Start does.
 func New(config Config) *Node {
@@ -122,6 +133,8 @@ func New(config Config) *Node {
 		workers: make(chan struct{}, config.Workers),
 		pending: map[string]*pendingCall{},
 		closed:  make(chan struct{}),
+
+		contacted: map[string]struct{}{},
 	}
 }
 
@@ -185,6 +198,34 @@ func (node *Node) Nodes(limit int) []NodeInfo {
 		all = all[:limit]
 	}
 	return all
+}
+
+func (node *Node) markContacted(ip net.IP) {
+	node.reachMutex.Lock()
+	defer node.reachMutex.Unlock()
+	if len(node.contacted) >= maxContacted {
+		node.contacted = map[string]struct{}{}
+	}
+	node.contacted[ip.String()] = struct{}{}
+}
+
+// noteRequest counts a request from an address we have never sent anything to.
+func (node *Node) noteRequest(ip net.IP) {
+	node.reachMutex.Lock()
+	defer node.reachMutex.Unlock()
+	if _, known := node.contacted[ip.String()]; known {
+		return
+	}
+	node.inbound++
+	node.lastInbound = node.now()
+}
+
+// Inbound is how many requests have reached this node unasked (from an address it had not sent anything to), and
+// when the last did. It is the evidence the UDP port can be reached from outside.
+func (node *Node) Inbound() (count int64, last time.Time) {
+	node.reachMutex.Lock()
+	defer node.reachMutex.Unlock()
+	return node.inbound, node.lastInbound
 }
 
 func (node *Node) isClosed() bool {
@@ -302,6 +343,7 @@ func (node *Node) handle(data []byte, from *net.UDPAddr) {
 	case typeRequest:
 		if node.usable(from.IP) {
 			node.routing.add(Peer{ID: message.nodeID, IP: from.IP, UDPPort: from.Port}, node.now())
+			node.noteRequest(from.IP)
 		}
 		node.handleRequest(message, from)
 	case typeResponse, typeError:
@@ -356,6 +398,7 @@ func (node *Node) request(ctx context.Context, to *net.UDPAddr, method string, a
 		node.pendingMutex.Unlock()
 	}()
 
+	node.markContacted(to.IP)
 	node.send(to, typeRequest, rpcID, []byte(method), args)
 	timer := time.NewTimer(requestTimeout)
 	defer timer.Stop()

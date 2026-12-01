@@ -30,6 +30,9 @@ const (
 // Options set the limits. A zero value means the default.
 type Options struct {
 	MaxConnections int
+	// CountPrivate counts connections from private and loopback addresses as coming from outside. For a private network
+	// or a test; otherwise only a public address shows the port is reachable from the internet.
+	CountPrivate bool
 	// RequestTimeout is how long a peer has to send each request, and to take each answer.
 	RequestTimeout time.Duration
 }
@@ -39,6 +42,9 @@ type Stats struct {
 	Connections int   `json:"connections"`
 	BlobsServed int64 `json:"blobs_served"`
 	BytesServed int64 `json:"bytes_served"`
+	// External counts connections from outside the local network, and when the last was.
+	ExternalConnections int64     `json:"external_connections"`
+	LastExternal        time.Time `json:"last_external,omitzero"`
 }
 
 // Server serves the blobs of a store to other nodes in the blob exchange protocol: JSON requests, a JSON answer,
@@ -48,15 +54,19 @@ type Server struct {
 	maxConnections int
 	requestTimeout time.Duration
 
+	countPrivate bool
+
 	blobsServed atomic.Int64
 	bytesServed atomic.Int64
 
-	mutex       sync.Mutex
-	clients     map[string]*Client
-	listener    net.Listener
-	connections map[net.Conn]struct{}
-	closed      bool
-	group       sync.WaitGroup
+	mutex        sync.Mutex
+	external     int64
+	lastExternal time.Time
+	clients      map[string]*Client
+	listener     net.Listener
+	connections  map[net.Conn]struct{}
+	closed       bool
+	group        sync.WaitGroup
 }
 
 func NewServer(store *blobstore.Store, options Options) *Server {
@@ -70,6 +80,7 @@ func NewServer(store *blobstore.Store, options Options) *Server {
 		store:          store,
 		maxConnections: options.MaxConnections,
 		requestTimeout: options.RequestTimeout,
+		countPrivate:   options.CountPrivate,
 		connections:    map[net.Conn]struct{}{},
 	}
 }
@@ -118,6 +129,11 @@ func (server *Server) note(conn net.Conn, connected bool, blobs, bytes int64) {
 	client.LastSeen = now
 	if connected {
 		client.Connections++
+		// A connection from outside the local network shows the blob port can be reached from the internet.
+		if server.countPrivate || publicAddress(tcp.IP) {
+			server.external++
+			server.lastExternal = now
+		}
 	}
 	client.Blobs += blobs
 	client.Bytes += bytes
@@ -138,8 +154,9 @@ func (server *Server) Clients() []Client {
 func (server *Server) Stats() Stats {
 	server.mutex.Lock()
 	connections := len(server.connections)
+	external, last := server.external, server.lastExternal
 	server.mutex.Unlock()
-	return Stats{Connections: connections, BlobsServed: server.blobsServed.Load(), BytesServed: server.bytesServed.Load()}
+	return Stats{Connections: connections, BlobsServed: server.blobsServed.Load(), BytesServed: server.bytesServed.Load(), ExternalConnections: external, LastExternal: last}
 }
 
 // Serve accepts connections until Close. It returns nil after a Close.
@@ -280,4 +297,11 @@ func (server *Server) handle(conn net.Conn) {
 			server.bytesServed.Add(int64(len(data)))
 		}
 	}
+}
+
+// publicAddress says whether an address is one the internet could have come from: not loopback, private, link-local
+// or unspecified.
+func publicAddress(ip net.IP) bool {
+	return ip != nil && !ip.IsLoopback() && !ip.IsPrivate() && !ip.IsLinkLocalUnicast() && !ip.IsUnspecified() &&
+		!ip.IsMulticast()
 }
