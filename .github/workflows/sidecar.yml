@@ -1,0 +1,26 @@
+# TEMPORARY: goes with sidecar/seeder, see #814.
+name: Seeder sidecar
+
+on:
+  push:
+    branches: [master]
+    paths: ['sidecar/seeder/**', '.github/workflows/sidecar.yml']
+  pull_request:
+    branches: [master]
+    paths: ['sidecar/seeder/**', '.github/workflows/sidecar.yml']
+
+jobs:
+  go:
+    name: go test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sidecar/seeder
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: sidecar/seeder/go.mod
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
