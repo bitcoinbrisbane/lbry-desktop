@@ -1,0 +1,26 @@
+# TEMPORARY: goes with sidecar/backup, see #858.
+name: Backup sidecar
+
+on:
+  push:
+    branches: [master]
+    paths: ['sidecar/backup/**', '.github/workflows/sidecar.yml']
+  pull_request:
+    branches: [master]
+    paths: ['sidecar/backup/**', '.github/workflows/sidecar.yml']
+
+jobs:
+  go:
+    name: go test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sidecar/backup
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: sidecar/backup/go.mod
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
