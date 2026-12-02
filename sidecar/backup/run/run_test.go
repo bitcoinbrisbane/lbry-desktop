@@ -37,7 +37,7 @@ func walletFile(t *testing.T, dir, name, accounts, preferences string) string {
 }
 
 const accountOne = `{"name": "one", "public_key": "K1", "seed": "S1", "private_key": "P1", "encrypted": false}`
-const accountTwo = `{"name": "two", "public_key": "K2", "seed": "S2", "private_key": "P2", "encrypted": false}`
+const accountTwo = `{"name": "two", "public_key": "K2", "seed": "SECRET-SEED-TWO-MARKER", "private_key": "P2", "encrypted": false}`
 
 func TestBackupAndRestoreWithEveryKindOfEncryption(t *testing.T) {
 	entity, _ := openpgp.NewEntity("T", "", "t@example.com", nil)
@@ -70,8 +70,8 @@ func TestBackupAndRestoreWithEveryKindOfEncryption(t *testing.T) {
 		}
 		info, _ := os.Stat(file)
 		raw, _ := os.ReadFile(file)
-		if info.Mode().Perm() != 0o600 || (tc.needs != "" && (bytes.Contains(raw, []byte("S2")) || !strings.HasPrefix(string(raw), "-----BEGIN PGP MESSAGE-----"))) {
-			t.Errorf("%s: mode %v, leaks %v", name, info.Mode(), bytes.Contains(raw, []byte("S2")))
+		if info.Mode().Perm() != 0o600 || (tc.needs != "" && (bytes.Contains(raw, []byte("SECRET-SEED-TWO-MARKER")) || !strings.HasPrefix(string(raw), "-----BEGIN PGP MESSAGE-----"))) {
+			t.Errorf("%s: mode %v, leaks %v", name, info.Mode(), bytes.Contains(raw, []byte("SECRET-SEED-TWO-MARKER")))
 		}
 
 		_, inspected, _ := do(t, "inspect", map[string]any{"path": file})
@@ -97,7 +97,7 @@ func TestBackupAndRestoreWithEveryKindOfEncryption(t *testing.T) {
 			t.Errorf("%s: settings %s", name, settings)
 		}
 		saved, _ := os.ReadFile(newWallet)
-		if !strings.Contains(string(saved), "S2") || !strings.Contains(string(saved), "following") {
+		if !strings.Contains(string(saved), "SECRET-SEED-TWO-MARKER") || !strings.Contains(string(saved), "following") {
 			t.Errorf("%s: wallet %s", name, saved)
 		}
 
@@ -127,7 +127,7 @@ func TestRestoreOntoANewDeviceWithNoWallet(t *testing.T) {
 	if !ok || result["wallet_was_missing"] != true {
 		t.Fatalf("%v %s", result, e)
 	}
-	if content, _ := os.ReadFile(target); !strings.Contains(string(content), "S2") {
+	if content, _ := os.ReadFile(target); !strings.Contains(string(content), "SECRET-SEED-TWO-MARKER") {
 		t.Errorf("%s", content)
 	}
 }
