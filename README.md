@@ -22,12 +22,13 @@ and send our changes there as well.
 1. [What's different in this fork](#whats-different-in-this-fork)
 2. [Seeding (experimental)](#seeding-experimental)
 3. [Roadmap](ROADMAP.md)
-4. [Install](#install)
-5. [Running from source](#running-from-source)
-6. [Contributing](#contributing)
-7. [Security](#security)
-8. [License](#license)
-9. [Contact](#contact)
+4. [Local search and hub](docs/local-search-and-hub.md)
+5. [Install](#install)
+6. [Running from source](#running-from-source)
+7. [Contributing](#contributing)
+8. [Security](#security)
+9. [License](#license)
+10. [Contact](#contact)
 
 ## What's different in this fork
 
