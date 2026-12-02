@@ -12,6 +12,11 @@ type StatusOfServer = {
   latency: number;
 };
 
+// "host:port" of a hub on this computer, as typed or as the daemon reports it.
+export function isLocalHub(address: string): boolean {
+  return /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?)(:\d+)?$/i.test(address.trim());
+}
+
 type ServerTuple = [string, string]; // ['host', 'port']
 type ServerStatus = Array<StatusOfServer>;
 type ServerConfig = Array<ServerTuple>;
@@ -52,6 +57,8 @@ function SettingWalletServer(props: Props) {
   const walletStatus = daemonStatus && daemonStatus.wallet;
   const activeWalletServers: ServerStatus = (walletStatus && walletStatus.servers) || [];
   const availableServers = walletStatus && walletStatus.available_servers;
+  // The hub the daemon is using (the Go daemon reports it; the Python one does not).
+  const activeServer: string | null | undefined = walletStatus && walletStatus.active_server;
   const serverConfig: ServerConfig = customWalletServers;
   const STATUS_INTERVAL = 5000;
 
@@ -127,6 +134,17 @@ function SettingWalletServer(props: Props) {
     <React.Fragment>
       {/* @ts-expect-error - TS2339 - Property 'fieldset-section' does not exist on type 'JSX.IntrinsicElements'. */}
       <fieldset-section>
+        {activeServer ? (
+          <p className="help" data-testid="active-wallet-server">
+            {isLocalHub(activeServer)
+              ? __("Using %server%, a hub on this computer.", { server: activeServer })
+              : __("Using %server%.", { server: activeServer })}
+          </p>
+        ) : walletStatus && availableServers === 0 ? (
+          <p className="help" data-testid="no-wallet-server">
+            {__("No wallet server is answering.")}
+          </p>
+        ) : null}
         <FormField
           type="radio"
           name="default_wallet_servers"
@@ -190,6 +208,9 @@ function SettingWalletServer(props: Props) {
             <div className="form-field__internal-option">
               <ServerInputRow update={onAdd} />
             </div>
+            <p className="help">
+              {__("To use a hub running on this computer, add localhost with its port, usually 50001.")}
+            </p>
           </div>
         )}
         {/* @ts-expect-error - TS2339 - Property 'fieldset-section' does not exist on type 'JSX.IntrinsicElements'. */}

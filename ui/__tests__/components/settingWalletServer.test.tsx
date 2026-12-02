@@ -11,7 +11,7 @@ jest.mock("component/common/form", () => ({ __esModule: true, FormField: () => n
 jest.mock("component/button", () => ({ __esModule: true, default: () => null }));
 jest.mock("component/settingWalletServer/internal/inputRow", () => ({ __esModule: true, default: () => null }));
 
-import SettingWalletServer from "component/settingWalletServer/view";
+import SettingWalletServer, { isLocalHub } from "component/settingWalletServer/view";
 
 // A fresh status object each time, like each 5s getDaemonStatus() poll stores.
 const status = (availableServers: number) => ({
@@ -116,4 +116,37 @@ it("rolls back once per rollback, not on every re-render", () => {
   for (let i = 0; i < 3; i++) rerender(<SettingWalletServer {...p(true)} />);
 
   expect(clearWalletServers).toHaveBeenCalledTimes(1);
+});
+
+describe("the hub in use", () => {
+  it("is shown when the daemon reports it", () => {
+    const daemonStatus = { wallet: { available_servers: 1, servers: [], active_server: "hub.example:50001" } };
+    const { getByTestId } = render(<SettingWalletServer {...props({ daemonStatus })} />);
+    expect(getByTestId("active-wallet-server").textContent).toContain("hub.example:50001");
+  });
+
+  it("says when it is on this computer", () => {
+    const daemonStatus = { wallet: { available_servers: 1, servers: [], active_server: "localhost:50001" } };
+    const { getByTestId } = render(<SettingWalletServer {...props({ daemonStatus })} />);
+    expect(getByTestId("active-wallet-server").textContent).toContain("this computer");
+  });
+
+  it("says when no hub answers, and says nothing when the daemon does not report one", () => {
+    const none = render(<SettingWalletServer {...props({ daemonStatus: status(0) })} />);
+    expect(none.getByTestId("no-wallet-server")).toBeTruthy();
+    none.unmount();
+    const quiet = render(<SettingWalletServer {...props({ daemonStatus: status(1) })} />);
+    expect(quiet.queryByTestId("active-wallet-server")).toBeNull();
+    expect(quiet.queryByTestId("no-wallet-server")).toBeNull();
+  });
+});
+
+describe("isLocalHub", () => {
+  it.each([
+    ["localhost:50001", true],
+    ["127.0.0.1:50001", true],
+    ["[::1]:50001", true],
+    ["hub.lbry.grin.io:50001", false],
+    ["localhost.example.com:1", false],
+  ])("%s", (address, expected) => expect(isLocalHub(address)).toBe(expected));
 });
