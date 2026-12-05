@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
  - The app version is shown in the window title and on the splash screen ([#761](https://github.com/bitcoinbrisbane/lbry-desktop/pull/761))
 
 ### Fixed
+ - Desktop: Restore clicks on header controls while keeping the title bar draggable.
  - Receive: QR code is no longer cropped ([#780](https://github.com/bitcoinbrisbane/lbry-desktop/pull/780))
  - Receive: Get New Address gives a different address, and a failed lookup no longer leaves the button disabled ([#784](https://github.com/bitcoinbrisbane/lbry-desktop/pull/784))
  - Wallet setup card layout and wording ([#772](https://github.com/bitcoinbrisbane/lbry-desktop/pull/772))
