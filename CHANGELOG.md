@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
  - The app version is shown in the window title and on the splash screen ([#761](https://github.com/bitcoinbrisbane/lbry-desktop/pull/761))
 
 ### Fixed
+ - Player: The speaker icon now updates when pressing M to unmute ([#251](https://github.com/bitcoinbrisbane/lbry-desktop/issues/251))
  - Receive: QR code is no longer cropped ([#780](https://github.com/bitcoinbrisbane/lbry-desktop/pull/780))
  - Receive: Get New Address gives a different address, and a failed lookup no longer leaves the button disabled ([#784](https://github.com/bitcoinbrisbane/lbry-desktop/pull/784))
  - Wallet setup card layout and wording ([#772](https://github.com/bitcoinbrisbane/lbry-desktop/pull/772))

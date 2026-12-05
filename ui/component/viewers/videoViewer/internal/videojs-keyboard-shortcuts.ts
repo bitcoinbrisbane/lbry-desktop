@@ -87,11 +87,11 @@ function toggleFullscreen(playerRef: unknown) {
   }
 }
 
-function toggleMute(containerRef: unknown) {
-  // @ts-expect-error - TS2339 - Property 'current' does not exist on type 'unknown'. | TS2339 - Property 'current' does not exist on type 'unknown'.
-  const videoNode = containerRef.current && containerRef.current.querySelector("video, audio");
-  if (!videoNode) return;
-  videoNode.muted = !videoNode.muted;
+function toggleMute(playerRef: unknown) {
+  // @ts-expect-error - TS2339 - Property 'current' does not exist on type 'unknown'.
+  const player = playerRef.current;
+  if (!player) return;
+  player.muted(!player.muted());
 }
 
 function togglePlay(containerRef: unknown) {
@@ -166,7 +166,7 @@ const VideoJsKeyboardShorcuts = ({
     }
     if (e.keyCode === KEYCODES.SPACEBAR || e.keyCode === KEYCODES.K) togglePlay(containerRef);
     if (e.keyCode === KEYCODES.F) toggleFullscreen(playerRef);
-    if (e.keyCode === KEYCODES.M) toggleMute(containerRef);
+    if (e.keyCode === KEYCODES.M) toggleMute(playerRef);
     if (e.keyCode === KEYCODES.UP) volumeUp(e, playerRef);
     if (e.keyCode === KEYCODES.DOWN) volumeDown(e, playerRef);
     if (e.keyCode === KEYCODES.T) toggleTheaterMode(playerRef);
