@@ -42,6 +42,7 @@ export const REWARDS_VERIFY = "rewards/verify";
 export const REPOST_NEW = "repost";
 export const SEND = "send";
 export const SETTINGS = "settings";
+export const SETTINGS_BACKUP = "settings/backup";
 export const SETTINGS_STRIPE_CARD = "settings/card";
 export const SETTINGS_STRIPE_ACCOUNT = "settings/tip_account";
 export const SETTINGS_NOTIFICATIONS = "settings/notifications";

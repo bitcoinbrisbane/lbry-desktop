@@ -252,6 +252,7 @@ function AppRouter(props: Props) {
       <Route path={`/$/${PAGES.HELP}`} exact component={HelpPage} />
       {/* @if TARGET='app' */}
       <Route path={`/$/${PAGES.BACKUP}`} exact component={BackupPage} />
+      <Route path={`/$/${PAGES.SETTINGS_BACKUP}`} exact render={() => <BackupPage settingsPage />} />
       {/* @endif */}
       <Route path={`/$/${PAGES.SEARCH}`} exact component={SearchPage} />
       <Route path={`/$/${PAGES.TOP}`} exact component={TopPage} />
