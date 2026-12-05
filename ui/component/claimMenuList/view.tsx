@@ -30,6 +30,7 @@ type Props = {
   contentChannelUri: string;
   openModal: (id: string, arg2: Record<any, any>) => void;
   inline?: boolean;
+  onRemoveFromHistory?: () => void;
   channelIsMuted: boolean;
   channelIsBlocked: boolean;
   channelIsAdminBlocked: boolean;
@@ -75,6 +76,7 @@ function ClaimMenuList(props: Props) {
     contentChannelUri,
     openModal,
     inline = false,
+    onRemoveFromHistory,
     doChannelMute,
     doChannelUnmute,
     channelIsMuted,
@@ -495,6 +497,18 @@ function ClaimMenuList(props: Props) {
             <div className="menu__link">
               <Icon aria-hidden icon={ICONS.REPORT} />
               {__("Report Content")}
+            </div>
+          </MenuItem>
+        )}
+        {onRemoveFromHistory && (
+          <MenuItem
+            className="comment__menu-option"
+            onClick={(event) => event.stopPropagation()}
+            onSelect={onRemoveFromHistory}
+          >
+            <div className="menu__link">
+              <Icon aria-hidden icon={ICONS.DELETE} />
+              {__("Remove from watch history")}
             </div>
           </MenuItem>
         )}

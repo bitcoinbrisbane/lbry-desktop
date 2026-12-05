@@ -13,6 +13,9 @@ import { useIsLargeScreen } from "effects/use-screensize";
 
 import HomePage from "page/home";
 import BackupPage from "page/backup";
+// @if TARGET='app'
+import NavigationHistoryPage from "page/navigationHistory";
+// @endif
 
 // Chunk: "secondary"
 import SignInPage from "page/signIn";
@@ -252,6 +255,7 @@ function AppRouter(props: Props) {
       <Route path={`/$/${PAGES.HELP}`} exact component={HelpPage} />
       {/* @if TARGET='app' */}
       <Route path={`/$/${PAGES.BACKUP}`} exact component={BackupPage} />
+      <Route path={`/$/${PAGES.HISTORY}`} exact component={NavigationHistoryPage} />
       {/* @endif */}
       <Route path={`/$/${PAGES.SEARCH}`} exact component={SearchPage} />
       <Route path={`/$/${PAGES.TOP}`} exact component={TopPage} />

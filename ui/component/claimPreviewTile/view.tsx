@@ -51,6 +51,7 @@ type Props = {
   collectionId?: string;
   viewCount: string;
   swipeLayout: boolean;
+  onRemoveFromHistory?: () => void;
 };
 
 // preview image cards used in related video functionality, channel overview page and homepage
@@ -76,6 +77,7 @@ function ClaimPreviewTile(props: Props) {
     mediaDuration,
     viewCount,
     swipeLayout = false,
+    onRemoveFromHistory,
   } = props;
   const isRepost = claim && claim.repost_channel_url;
   const isCollection = claim && claim.value_type === "collection";
@@ -230,8 +232,13 @@ function ClaimPreviewTile(props: Props) {
             )}
           </h2>
         </NavLink>
-        {/* @ts-expect-error - TS2322 (ts-migration) */}
-        <ClaimMenuList uri={uri} collectionId={listId} channelUri={channelUri} />
+        <ClaimMenuList
+          uri={uri}
+          collectionId={listId}
+          // @ts-expect-error - TS2322 (ts-migration)
+          channelUri={channelUri}
+          onRemoveFromHistory={onRemoveFromHistory}
+        />
       </div>
       <div>
         <div
