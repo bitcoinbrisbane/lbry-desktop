@@ -125,6 +125,7 @@
 }
 
 .header__contents {
+  -webkit-app-region: no-drag;
   display: flex;
   align-items: center;
   flex: 1;
