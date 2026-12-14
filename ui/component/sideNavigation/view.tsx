@@ -102,6 +102,12 @@ function SideNavigation(props: Props) {
     icon: ICONS.PURCHASED,
   } as const;
 
+  const HISTORY = {
+    title: "History",
+    link: `/$/${PAGES.HISTORY}`,
+    icon: ICONS.HISTORY,
+  } as const;
+
   // The seeder's nodes and peers: only the desktop app has a seeder.
   const PEERS = {
     title: "Peers",
@@ -430,6 +436,7 @@ function SideNavigation(props: Props) {
               {getLink(TAGS_FROM_FOLLOWING)}
               {getLink(DISCOVER)}
               {getLink(LIBRARY)}
+              {!IS_WEB && getLink(HISTORY)}
               {getLink(PLAYLISTS)}
               {!IS_WEB && seederAvailable && getLink(PEERS)}
             </ul>
