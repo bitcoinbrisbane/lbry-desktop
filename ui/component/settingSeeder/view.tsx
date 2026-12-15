@@ -6,6 +6,7 @@ import Button from "component/button";
 import Card from "component/common/card";
 import { FormField } from "component/common/form";
 import SettingsRow from "component/settingsRow";
+import { SEEDER_SETTINGS_CHANGED } from "effects/use-seeder-available";
 import {
   seederApi,
   SeederApi,
@@ -64,7 +65,7 @@ export default function SettingSeeder(props: Props) {
     };
   }, [load, refreshMs]);
 
-  async function save(patch: { enabled?: boolean; maxBytes?: number }) {
+  async function save(patch: { enabled?: boolean; maxBytes?: number; disabled?: boolean }) {
     setSaving(true);
     setError(null);
     try {
@@ -74,6 +75,8 @@ export default function SettingSeeder(props: Props) {
       setStatus(null);
       // The seeder restarts, so give it a moment before asking how it is.
       reload.current = setTimeout(load, 1000);
+      // The side menu and the other pages show or hide the seeder's parts from this.
+      window.dispatchEvent(new Event(SEEDER_SETTINGS_CHANGED));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -90,6 +93,9 @@ export default function SettingSeeder(props: Props) {
       setError((e as Error).message);
     }
   }
+
+  // Off completely: only the way back is shown.
+  const off = !!settings && (settings.disabled || settings.forcedOff);
 
   const gb = Number(limit);
   const limitValid = limit.trim() !== "" && Number.isFinite(gb) && gb >= MIN_GB && gb <= MAX_GB;
@@ -139,78 +145,106 @@ export default function SettingSeeder(props: Props) {
         isBodyList
         body={
           <>
+            {!off && (
+              <>
+                <SettingsRow
+                  title={__("Help seed LBRY content")}
+                  subtitle={__(
+                    "Share the content you keep on this computer with other people. This opens TCP port 3334 and UDP port 4445 and tells the network this computer's address. Other people can reach it only if those ports are forwarded on your router."
+                  )}
+                  footer={
+                    <>
+                      <p className="help">{statusLine}</p>
+                      {reachLine && <p className="help">{reachLine}</p>}
+                    </>
+                  }
+                >
+                  <Field
+                    type="checkbox"
+                    name="seeder_enabled"
+                    checked={!!settings && settings.enabled}
+                    disabled={!settings || saving}
+                    onChange={() => settings && save({ enabled: !settings.enabled })}
+                  />
+                </SettingsRow>
+                <SettingsRow
+                  title={__("Disk limit")}
+                  multirow
+                  subtitle={__(
+                    "The most disk space the seeder may use for blobs, in GB. The oldest are removed first."
+                  )}
+                  footer={error ? <p className="help--error">{error}</p> : undefined}
+                >
+                  <Field
+                    name="seeder_max_gb"
+                    type="number"
+                    min={MIN_GB}
+                    max={MAX_GB}
+                    step="any"
+                    value={limit}
+                    disabled={!settings || saving}
+                    onChange={(e: any) => setLimit(e.target.value)}
+                    inputButton={
+                      <Action
+                        button="primary"
+                        label={__("Save")}
+                        disabled={!limitChanged || saving}
+                        onClick={() => save({ maxBytes: gbToBytes(gb) })}
+                      />
+                    }
+                  />
+                  {limit !== "" && !limitValid && (
+                    <p className="help--error">
+                      {__("Enter a limit between %min% and %max% GB.", { min: MIN_GB, max: MAX_GB })}
+                    </p>
+                  )}
+                </SettingsRow>
+                <SettingsRow
+                  title={__("Kept available")}
+                  multirow
+                  subtitle={__(
+                    'Content you chose to keep. It is stored here and never removed to make room, even when the disk limit is reached. Use "Keep available" on a video\'s page to add to it.'
+                  )}
+                >
+                  {pinned.length === 0 ? (
+                    <p className="help">{__("Nothing yet.")}</p>
+                  ) : (
+                    <ul>
+                      {pinned.map((stream) => (
+                        <li key={stream.sd_hash} className="section__actions">
+                          <span title={stream.sd_hash}>
+                            {stream.sd_hash.slice(0, 12)} ({__("%count% blobs", { count: stream.blobs })},{" "}
+                            {formatBytes(stream.bytes)})
+                          </span>
+                          <Action button="link" label={__("Stop keeping")} onClick={() => unpin(stream.sd_hash)} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </SettingsRow>
+              </>
+            )}
             <SettingsRow
-              title={__("Help seed LBRY content")}
-              subtitle={__(
-                "Share the content you keep on this computer with other people. This opens TCP port 3334 and UDP port 4445 and tells the network this computer's address. Other people can reach it only if those ports are forwarded on your router."
-              )}
-              footer={
-                <>
-                  <p className="help">{statusLine}</p>
-                  {reachLine && <p className="help">{reachLine}</p>}
-                </>
+              title={__("Turn the seeder off")}
+              multirow
+              subtitle={
+                settings && settings.forcedOff
+                  ? __(
+                      "The seeder is turned off by the LBRY_NO_SEEDER environment variable. Start the app without it to use the seeder."
+                    )
+                  : __(
+                      "Do not run the seeder at all. Nothing is stored or shared, and the Peers page and the Keep available button are hidden. Content you chose to keep stays on disk."
+                    )
               }
             >
               <Field
                 type="checkbox"
-                name="seeder_enabled"
-                checked={!!settings && settings.enabled}
-                disabled={!settings || saving}
-                onChange={() => settings && save({ enabled: !settings.enabled })}
+                name="seeder_disabled"
+                label={__("Do not run the seeder")}
+                checked={off}
+                disabled={!settings || saving || settings.forcedOff}
+                onChange={() => settings && save({ disabled: !settings.disabled })}
               />
-            </SettingsRow>
-            <SettingsRow
-              title={__("Disk limit")}
-              multirow
-              subtitle={__("The most disk space the seeder may use for blobs, in GB. The oldest are removed first.")}
-              footer={error ? <p className="help--error">{error}</p> : undefined}
-            >
-              <Field
-                name="seeder_max_gb"
-                type="number"
-                min={MIN_GB}
-                max={MAX_GB}
-                step="any"
-                value={limit}
-                disabled={!settings || saving}
-                onChange={(e: any) => setLimit(e.target.value)}
-                inputButton={
-                  <Action
-                    button="primary"
-                    label={__("Save")}
-                    disabled={!limitChanged || saving}
-                    onClick={() => save({ maxBytes: gbToBytes(gb) })}
-                  />
-                }
-              />
-              {limit !== "" && !limitValid && (
-                <p className="help--error">
-                  {__("Enter a limit between %min% and %max% GB.", { min: MIN_GB, max: MAX_GB })}
-                </p>
-              )}
-            </SettingsRow>
-            <SettingsRow
-              title={__("Kept available")}
-              multirow
-              subtitle={__(
-                'Content you chose to keep. It is stored here and never removed to make room, even when the disk limit is reached. Use "Keep available" on a video\'s page to add to it.'
-              )}
-            >
-              {pinned.length === 0 ? (
-                <p className="help">{__("Nothing yet.")}</p>
-              ) : (
-                <ul>
-                  {pinned.map((stream) => (
-                    <li key={stream.sd_hash} className="section__actions">
-                      <span title={stream.sd_hash}>
-                        {stream.sd_hash.slice(0, 12)} ({__("%count% blobs", { count: stream.blobs })},{" "}
-                        {formatBytes(stream.bytes)})
-                      </span>
-                      <Action button="link" label={__("Stop keeping")} onClick={() => unpin(stream.sd_hash)} />
-                    </li>
-                  ))}
-                </ul>
-              )}
             </SettingsRow>
           </>
         }

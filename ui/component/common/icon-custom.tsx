@@ -538,6 +538,12 @@ export const icons = {
       <line x1="3" y1="18" x2="21" y2="18" />
     </g>
   ),
+  [ICONS.HISTORY]: buildIcon(
+    <g>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 6v6l4 2" />
+    </g>
+  ),
   [ICONS.DISCOVER]: buildIcon(
     <g>
       <circle cx="12" cy="12" r="10" />

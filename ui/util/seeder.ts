@@ -3,7 +3,14 @@
 // { ok: false, error: { name, message } }; this turns that back into a resolved or rejected promise.
 type IpcInvoker = { invoke(channel: string, ...args: any[]): Promise<any> };
 
-export type SeederSettings = { enabled: boolean; maxBytes: number; running: boolean };
+export type SeederSettings = {
+  enabled: boolean;
+  maxBytes: number;
+  // Off completely, by the person's choice or by LBRY_NO_SEEDER (forcedOff, which the setting cannot undo).
+  disabled: boolean;
+  forcedOff: boolean;
+  running: boolean;
+};
 
 // What the seeder has seen reach each port from outside. "unknown" is not "closed": nobody may have tried yet.
 export type SeederReach = { state: "off" | "unknown" | "reachable"; inbound?: number; last_seen?: string };
@@ -52,7 +59,7 @@ export async function seederCall(ipc: IpcInvoker, channel: string, ...args: any[
 
 export const seederApi = (ipc: IpcInvoker) => ({
   getSettings: (): Promise<SeederSettings> => seederCall(ipc, "seeder:getSettings"),
-  setSettings: (patch: { enabled?: boolean; maxBytes?: number }): Promise<SeederSettings> =>
+  setSettings: (patch: { enabled?: boolean; maxBytes?: number; disabled?: boolean }): Promise<SeederSettings> =>
     seederCall(ipc, "seeder:setSettings", patch),
   status: (): Promise<SeederStatus> => seederCall(ipc, "seeder:status"),
   peers: (): Promise<SeederPeers> => seederCall(ipc, "seeder:peers"),

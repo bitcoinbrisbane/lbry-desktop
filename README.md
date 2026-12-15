@@ -73,6 +73,12 @@ hidden.)
 
 ![The Peers page](docs/seeder/peers-page.png)
 
+**Turning it off.** To run the app without a seeder at all, tick "Do not run the seeder" in Settings → Seeding, or start
+the app with `LBRY_NO_SEEDER=1` (which the setting cannot undo). Nothing is then started, stored or shared, and the
+Peers page and the Keep available button are hidden. Content you chose to keep stays on disk. The app still uses the
+Python `lbrynet` daemon it ships with unless `LBRY_DAEMON` points at another daemon, so starting without that variable
+(for example `yarn dev` from the repository) is how you stay on the Python daemon.
+
 Seeding is temporary code in this app, a stopgap until the [Go daemon](https://github.com/LBRYFoundation/lbry-daemon)
 has the same features ([#814](https://github.com/bitcoinbrisbane/lbry-desktop/issues/814)). How it works and how to run it:
 [`sidecar/seeder/README.md`](sidecar/seeder/README.md). It has not been tested against the public network at scale:

@@ -42,7 +42,9 @@ describe("PeersPage", () => {
       { enabled: true, maxBytes: 1, running: true },
       {
         nodes: [{ id: "ab".repeat(48), address: "1.2.3.4:4444", last_seen: now }],
-        clients: [{ address: "5.6.7.8", connections: 2, blobs: 3, bytes: 3 * 1024 * 1024, first_seen: now, last_seen: now }],
+        clients: [
+          { address: "5.6.7.8", connections: 2, blobs: 3, bytes: 3 * 1024 * 1024, first_seen: now, last_seen: now },
+        ],
       }
     );
     await renderIt(api);
@@ -77,5 +79,15 @@ describe("PeersPage", () => {
     await renderIt(makeApi({ enabled: true, maxBytes: 1, running: true }));
     expect(screen.getByText(/None yet/)).toBeTruthy();
     expect(screen.getByText("Nobody yet.")).toBeTruthy();
+  });
+
+  it("says the seeder is turned off, and does not ask for peers", async () => {
+    const api = makeApi({ enabled: true, maxBytes: 1, running: false, disabled: true, forcedOff: false });
+    await renderIt(api);
+    expect(screen.getByText("The seeder is turned off.")).toBeTruthy();
+    expect(api.peers).not.toHaveBeenCalled();
+    const forced = makeApi({ enabled: true, maxBytes: 1, running: false, disabled: false, forcedOff: true });
+    await renderIt(forced);
+    expect(screen.getAllByText("The seeder is turned off.").length).toBeGreaterThan(0);
   });
 });

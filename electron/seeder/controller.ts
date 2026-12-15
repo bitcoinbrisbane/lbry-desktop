@@ -12,7 +12,9 @@ export class SeederController {
   constructor(
     private readonly settingsFile: string,
     private readonly create: (settings: SeederSettings) => SeederProcess,
-    private readonly log: (message: string) => void = console.log
+    private readonly log: (message: string) => void = console.log,
+    // LBRY_NO_SEEDER: the seeder never starts, and the setting cannot change that.
+    readonly forcedOff: boolean = false
   ) {
     this.settings = loadSettings(settingsFile);
   }
@@ -24,6 +26,11 @@ export class SeederController {
 
   get running(): boolean {
     return this.seeder !== null && this.seeder.running;
+  }
+
+  // Whether the seeder is off completely, by the environment or by the person's choice.
+  get disabled(): boolean {
+    return this.forcedOff || this.settings.disabled;
   }
 
   // Changes are applied one at a time, so a quick second change cannot start a second program on the same port.
@@ -47,7 +54,10 @@ export class SeederController {
       const problem = validateSettings(patch);
       if (problem) throw new Error(problem);
       const next = sanitizeSettings(patch, this.settings);
-      const changed = next.enabled !== this.settings.enabled || next.maxBytes !== this.settings.maxBytes;
+      const changed =
+        next.enabled !== this.settings.enabled ||
+        next.maxBytes !== this.settings.maxBytes ||
+        next.disabled !== this.settings.disabled;
       this.settings = next;
       saveSettings(this.settingsFile, next);
       if (changed) {
@@ -60,6 +70,10 @@ export class SeederController {
 
   private launch() {
     if (this.seeder) return;
+    if (this.disabled) {
+      this.log(this.forcedOff ? "Seeder: turned off by LBRY_NO_SEEDER" : "Seeder: turned off in the settings");
+      return;
+    }
     try {
       const seeder = this.create(this.settings);
       this.seeder = seeder.start() ? seeder : null;

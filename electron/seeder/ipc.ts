@@ -6,6 +6,8 @@ import type { SeederSettings } from "./settings";
 export interface SettingsSource {
   settings: SeederSettings;
   running: boolean;
+  // Off completely by the environment (LBRY_NO_SEEDER), so the setting cannot turn it on.
+  forcedOff?: boolean;
   update(patch: unknown): Promise<SeederSettings>;
 }
 
@@ -48,16 +50,22 @@ export function registerSeederIpc(ipcMain: IpcHandleRegistry, getClient: () => S
   // The person's choices, kept by the main process. They are not the seeder's RPCs: the daemon will have its own
   // settings, so these are the part to point at the daemon's settings when it takes over.
   if (settings) {
-    ipcMain.handle("seeder:getSettings", () => ({ ok: true, result: { ...settings.settings, running: settings.running } }));
+    const describe = (current: SeederSettings) => ({
+      ...current,
+      running: settings.running,
+      forcedOff: !!settings.forcedOff,
+    });
+    ipcMain.handle("seeder:getSettings", () => ({ ok: true, result: describe(settings.settings) }));
     ipcMain.handle("seeder:setSettings", async (_event, params) => {
       const patch = (params || {}) as Record<string, unknown>;
       try {
-        // Only these two, so the renderer cannot send anything else.
+        // Only these, so the renderer cannot send anything else.
         const next = await settings.update({
           ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
           ...(patch.maxBytes !== undefined ? { maxBytes: patch.maxBytes } : {}),
+          ...(patch.disabled !== undefined ? { disabled: patch.disabled } : {}),
         });
-        return { ok: true, result: { ...next, running: settings.running } };
+        return { ok: true, result: describe(next) };
       } catch (e) {
         const error = e as Error;
         return { ok: false, error: { name: error.name, message: error.message } };

@@ -28,7 +28,7 @@ import { WalletService } from "./wallet/service";
 import { connectHub } from "./wallet/chain";
 import { SeederProcess, seederBinaryPath } from "./seeder/process";
 import { SeederController } from "./seeder/controller";
-import { DEFAULT_SETTINGS } from "./seeder/settings";
+import { DEFAULT_SETTINGS, seederForcedOff } from "./seeder/settings";
 import { registerSeederIpc } from "./seeder/ipc";
 
 // Before anything logs: a closed stdout/stderr must not crash the app (#601).
@@ -157,7 +157,9 @@ const startSeeder = () => {
         blobDirectory: path.join(userData, "seeder", "blobfiles"),
         maxBytes: settings.maxBytes,
         serve: settings.enabled,
-      })
+      }),
+      console.log,
+      seederForcedOff(process.env)
     );
     seeder.start();
   } catch (error) {
@@ -401,6 +403,9 @@ registerSeederIpc(
     },
     get running() {
       return seeder ? seeder.running : false;
+    },
+    get forcedOff() {
+      return seeder ? seeder.forcedOff : seederForcedOff(process.env);
     },
     update: (patch) => (seeder ? seeder.update(patch) : Promise.reject(new Error("The seeder is not available"))),
   }
