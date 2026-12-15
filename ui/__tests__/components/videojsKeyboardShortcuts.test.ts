@@ -42,6 +42,7 @@ beforeEach(() => {
   let volume = 0.5;
   player = {
     volume: jest.fn((v?: number) => (v === undefined ? volume : (volume = v))),
+    muted: jest.fn((m?: boolean) => (m === undefined ? video.muted : (video.muted = m))),
     userActive: jest.fn(),
     isFullscreen: () => false,
     requestFullscreen: jest.fn(),
