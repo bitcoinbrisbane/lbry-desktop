@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.0.4] - [2026-11-14]
 
 ### Added
+ - Desktop: Open recently viewed content from History in the sidebar.
  - Desktop: Add a wallet backup shortcut in Settings → Account.
  - Client-side wallet: the app now creates or restores its own wallet, encrypted with a password you choose, and can bring in an existing LBRY wallet found on this computer. A recovery phrase is shown once at setup ([#755](https://github.com/bitcoinbrisbane/lbry-desktop/pull/755), [#763](https://github.com/bitcoinbrisbane/lbry-desktop/pull/763), [#764](https://github.com/bitcoinbrisbane/lbry-desktop/pull/764), [#769](https://github.com/bitcoinbrisbane/lbry-desktop/pull/769))
  - Unlock and auto-lock the wallet from the app (it locks itself after 15 minutes idle) ([#778](https://github.com/bitcoinbrisbane/lbry-desktop/pull/778))
@@ -13,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
  - The app version is shown in the window title and on the splash screen ([#761](https://github.com/bitcoinbrisbane/lbry-desktop/pull/761))
 
 ### Fixed
+ - Desktop: Restore clicks on header controls while keeping the title bar draggable.
  - Receive: QR code is no longer cropped ([#780](https://github.com/bitcoinbrisbane/lbry-desktop/pull/780))
  - Receive: Get New Address gives a different address, and a failed lookup no longer leaves the button disabled ([#784](https://github.com/bitcoinbrisbane/lbry-desktop/pull/784))
  - Wallet setup card layout and wording ([#772](https://github.com/bitcoinbrisbane/lbry-desktop/pull/772))

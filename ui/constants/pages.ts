@@ -26,6 +26,7 @@ export const WILD_WEST = "wildwest";
 export const HOME = "home";
 export const HELP = "help";
 export const LIBRARY = "library";
+export const HISTORY = "history";
 export const LISTS = "lists";
 export const PEERS = "peers";
 export const PLAYLISTS = "playlists";
