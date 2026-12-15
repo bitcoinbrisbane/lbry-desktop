@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.0.4] - [2026-11-14]
 
 ### Added
+ - Desktop: Open recently viewed content from History in the sidebar.
  - Client-side wallet: the app now creates or restores its own wallet, encrypted with a password you choose, and can bring in an existing LBRY wallet found on this computer. A recovery phrase is shown once at setup ([#755](https://github.com/bitcoinbrisbane/lbry-desktop/pull/755), [#763](https://github.com/bitcoinbrisbane/lbry-desktop/pull/763), [#764](https://github.com/bitcoinbrisbane/lbry-desktop/pull/764), [#769](https://github.com/bitcoinbrisbane/lbry-desktop/pull/769))
  - Unlock and auto-lock the wallet from the app (it locks itself after 15 minutes idle) ([#778](https://github.com/bitcoinbrisbane/lbry-desktop/pull/778))
  - Balance and sending Credits from the local wallet: the app builds, signs and broadcasts the transaction itself ([#781](https://github.com/bitcoinbrisbane/lbry-desktop/pull/781), [#782](https://github.com/bitcoinbrisbane/lbry-desktop/pull/782))
@@ -12,9 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
  - The app version is shown in the window title and on the splash screen ([#761](https://github.com/bitcoinbrisbane/lbry-desktop/pull/761))
 
 ### Fixed
- - Desktop: Show wallet setup on Your Wallet when no local wallet exists.
+ - Desktop: Restore clicks on header controls while keeping the title bar draggable.
  - Receive: QR code is no longer cropped ([#780](https://github.com/bitcoinbrisbane/lbry-desktop/pull/780))
  - Receive: Get New Address gives a different address, and a failed lookup no longer leaves the button disabled ([#784](https://github.com/bitcoinbrisbane/lbry-desktop/pull/784))
+ - Desktop: Show wallet setup on Your Wallet when no local wallet exists.
  - Wallet setup card layout and wording ([#772](https://github.com/bitcoinbrisbane/lbry-desktop/pull/772))
  - Splash screen shows a failing wallet status instead of hanging ([#748](https://github.com/bitcoinbrisbane/lbry-desktop/pull/748))
  - Player keys: Space and arrows act once, and Space scrolls pages again ([#696](https://github.com/bitcoinbrisbane/lbry-desktop/pull/696))
