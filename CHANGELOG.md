@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
  - Desktop: Show wallet setup on Your Wallet when no local wallet exists.
  - Wallet setup card layout and wording ([#772](https://github.com/bitcoinbrisbane/lbry-desktop/pull/772))
  - Splash screen shows a failing wallet status instead of hanging ([#748](https://github.com/bitcoinbrisbane/lbry-desktop/pull/748))
+ - Player: The speaker icon now updates when pressing M to unmute ([#251](https://github.com/bitcoinbrisbane/lbry-desktop/issues/251))
  - Player keys: Space and arrows act once, and Space scrolls pages again ([#696](https://github.com/bitcoinbrisbane/lbry-desktop/pull/696))
  - Fewer needless state rebuilds and a faster blacklist lookup ([#694](https://github.com/bitcoinbrisbane/lbry-desktop/pull/694), [#698](https://github.com/bitcoinbrisbane/lbry-desktop/pull/698))
 
