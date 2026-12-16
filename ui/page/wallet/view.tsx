@@ -5,6 +5,9 @@ import Page from "component/page";
 import WalletBalance from "component/walletBalance";
 import Spinner from "component/spinner";
 import YrblWalletEmpty from "component/yrblWalletEmpty";
+// @if TARGET='app'
+import WalletSetup from "component/walletSetup";
+// @endif
 
 type Props = {
   history: {
@@ -28,9 +31,8 @@ const WalletPage = (props: Props) => {
   const showIntro = totalBalance === 0;
   const loading = totalBalance === undefined;
 
-  return (
-    // @ts-expect-error - TS2740 (ts-migration)
-    <Page>
+  let content = (
+    <>
       {loading && (
         <div className="main--empty">
           <Spinner delayed />
@@ -49,8 +51,15 @@ const WalletPage = (props: Props) => {
           )}
         </>
       )}
-    </Page>
+    </>
   );
+
+  // @if TARGET='app'
+  content = <WalletSetup>{content}</WalletSetup>;
+  // @endif
+
+  // @ts-expect-error - TS2740 (ts-migration)
+  return <Page>{content}</Page>;
 };
 
 export default WalletPage;

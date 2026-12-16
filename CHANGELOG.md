@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
  - Desktop: Restore clicks on header controls while keeping the title bar draggable.
  - Receive: QR code is no longer cropped ([#780](https://github.com/bitcoinbrisbane/lbry-desktop/pull/780))
  - Receive: Get New Address gives a different address, and a failed lookup no longer leaves the button disabled ([#784](https://github.com/bitcoinbrisbane/lbry-desktop/pull/784))
+ - Desktop: Show wallet setup on Your Wallet when no local wallet exists.
  - Wallet setup card layout and wording ([#772](https://github.com/bitcoinbrisbane/lbry-desktop/pull/772))
  - Splash screen shows a failing wallet status instead of hanging ([#748](https://github.com/bitcoinbrisbane/lbry-desktop/pull/748))
  - Player keys: Space and arrows act once, and Space scrolls pages again ([#696](https://github.com/bitcoinbrisbane/lbry-desktop/pull/696))

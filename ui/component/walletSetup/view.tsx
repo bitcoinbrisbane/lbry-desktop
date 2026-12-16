@@ -25,6 +25,7 @@ type Step = "loading" | "none" | "choose" | "create" | "import" | "existing" | "
 
 type Props = {
   onWalletReady: () => void;
+  children?: React.ReactNode;
   // Only tests pass this.
   wallet?: WalletApi;
 };
@@ -170,7 +171,8 @@ export default function WalletSetup(props: Props) {
     onWalletReady();
   }
 
-  if (step === "loading" || step === "none" || step === "done") return null;
+  if (step === "loading") return null;
+  if (step === "none" || step === "done") return <>{props.children}</>;
 
   const errorLine = error && <p className="error__text">{error}</p>;
 
