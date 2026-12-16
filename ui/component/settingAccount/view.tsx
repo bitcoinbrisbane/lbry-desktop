@@ -53,6 +53,18 @@ export default function SettingAccount(props: Props) {
               </SettingsRow>
             )}
 
+            {/* @if TARGET='app' */}
+            <SettingsRow title={__("Wallet backup")}>
+              <Button
+                // @ts-expect-error - TS2322 (ts-migration)
+                button="inverse"
+                label={__("Manage")}
+                icon={ICONS.ARROW_RIGHT}
+                navigate={`/$/${PAGES.SETTINGS_BACKUP}`}
+              />
+            </SettingsRow>
+            {/* @endif */}
+
             {/* @ts-expect-error - TS2367 - This condition will always return 'true' since the types 'boolean' and 'string' have no overlap. */}
             <SyncToggle disabled={walletEncrypted && !storedPassword && storedPassword !== ""} />
 
