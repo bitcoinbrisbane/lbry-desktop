@@ -11,13 +11,33 @@ import Spinner from "component/spinner";
 import Yrbl from "component/yrbl";
 import { FormField, Form } from "component/common/form";
 import Icon from "component/common/icon";
-import debounce from "util/debounce";
 import classnames from "classnames";
 
 const FILTER_ALL = "stream,repost";
 const FILTER_UPLOADS = "stream";
 const FILTER_REPOSTS = "repost";
 const PAGINATE_PARAM = "page";
+const FILTER_DELAY_MS = 200;
+
+// The claims to list: of the kinds chosen, and matching the search text in title, description, tags or file name.
+export function filterClaims(claims: any[], searchText: string, filterBy: string) {
+  const lowerCaseSearchText = searchText.toLowerCase();
+  return claims.filter((claim) => {
+    const value = claim.value || {};
+    const src = value.source || {};
+    const title = (value.title || "").toLowerCase();
+    const description = (value.description || "").toLowerCase();
+    const tags = (value.tags || []).join("").toLowerCase();
+    const srcName = (src.name || "").toLowerCase();
+    const textMatches =
+      !searchText ||
+      title.indexOf(lowerCaseSearchText) !== -1 ||
+      description.indexOf(lowerCaseSearchText) !== -1 ||
+      tags.indexOf(lowerCaseSearchText) !== -1 ||
+      srcName.indexOf(lowerCaseSearchText) !== -1;
+    return textMatches && filterBy.includes(claim.value_type);
+  });
+}
 
 type Props = {
   checkPendingPublishes: () => void;
@@ -53,7 +73,8 @@ function FileListPublished(props: Props) {
 
   const [filterBy, setFilterBy] = React.useState(FILTER_ALL);
   const [searchText, setSearchText] = React.useState(initialSearchTerm);
-  const [filteredClaims, setFilteredClaims] = React.useState([]);
+  // The search text the list is filtered by: what was typed, once typing has stopped for a moment.
+  const [filterText, setFilterText] = React.useState(initialSearchTerm);
   const { search } = location;
   const params: Record<string, any> = {};
 
@@ -62,30 +83,18 @@ function FileListPublished(props: Props) {
 
   const paramsString = JSON.stringify(params);
 
-  const doFilterClaims = () => {
-    if (fetching) {
-      return;
-    }
-    const filtered = myClaims.filter((claim) => {
-      const value = claim.value || {};
-      const src = value.source || {};
-      const title = (value.title || "").toLowerCase();
-      const description = (value.description || "").toLowerCase();
-      const tags = (value.tags || []).join("").toLowerCase();
-      const srcName = (src.name || "").toLowerCase();
-      const lowerCaseSearchText = searchText.toLowerCase();
-      const textMatches =
-        !searchText ||
-        title.indexOf(lowerCaseSearchText) !== -1 ||
-        description.indexOf(lowerCaseSearchText) !== -1 ||
-        tags.indexOf(lowerCaseSearchText) !== -1 ||
-        srcName.indexOf(lowerCaseSearchText) !== -1;
-      return textMatches && filterBy.includes(claim.value_type);
-    });
-    setFilteredClaims(filtered);
-  };
+  useEffect(() => {
+    const timeout = setTimeout(() => setFilterText(searchText), FILTER_DELAY_MS);
+    return () => clearTimeout(timeout);
+  }, [searchText]);
 
-  const debounceFilter = debounce(doFilterClaims, 200);
+  // Worked out while rendering, not kept in state. It used to be set from an effect that ran after
+  // every render and set a new array each time, so the page rendered without end (and, with the
+  // effect below, was sent back to page 1 every time).
+  const filteredClaims = useMemo(
+    () => (fetching ? [] : filterClaims(myClaims, filterText, filterBy)),
+    [fetching, myClaims, filterText, filterBy]
+  );
 
   useEffect(() => {
     checkPendingPublishes();
@@ -93,14 +102,10 @@ function FileListPublished(props: Props) {
 
   useEffect(() => {
     const params = new URLSearchParams(search);
+    if (params.get("searchText") === searchText || (!searchText && !params.has("searchText"))) return;
     params.set("searchText", searchText);
     history.replace("?" + params.toString());
-    debounceFilter();
-  }, [myClaims, searchText, debounceFilter, history, search]);
-
-  useEffect(() => {
-    doFilterClaims();
-  }, [myClaims, filterBy, doFilterClaims]);
+  }, [searchText, history, search]);
 
   const urlTotal = filteredClaims.length;
 
@@ -114,15 +119,19 @@ function FileListPublished(props: Props) {
     return paginated.map((claim) => claim.permanent_url);
   }, [filteredClaims, paramsString]);
 
-  // Go back to the first page when the filtered claims change.
-  // This way, we avoid hiding results just because the
-  // user may be on a different page (page that was calculated
-  // using a different state, ie, different filtered claims)
+  // Go back to the first page when the filter changes, so results are not hidden on a page
+  // that was worked out for a different list. Not when the page first opens: the address may
+  // name a page to show.
+  const filterKey = `${filterBy}\n${filterText}`;
+  const lastFilterKey = React.useRef(filterKey);
   useEffect(() => {
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
     const params = new URLSearchParams(search);
+    if (params.get(PAGINATE_PARAM) === "1" || !params.has(PAGINATE_PARAM)) return;
     params.set(PAGINATE_PARAM, "1");
     history.replace("?" + params.toString());
-  }, [filteredClaims, history, search]);
+  }, [filterKey, history, search]);
 
   useEffect(() => {
     fetchAllMyClaims();
