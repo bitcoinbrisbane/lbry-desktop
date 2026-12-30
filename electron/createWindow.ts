@@ -10,6 +10,7 @@ import { TO_TRAY_WHEN_CLOSED } from "constants/settings";
 
 import setupBarMenu from "./menu/setupBarMenu";
 import { trackMaximized } from "./showWindow";
+import { defaultWindowSize } from "./windowSize";
 import * as PAGES from "constants/pages";
 const shell = require("electron").shell;
 function GetAppLangCode() {
@@ -26,8 +27,8 @@ function GetAppLangCode() {
 }
 
 export default (appState: unknown) => {
-  // Get primary display dimensions from Electron.
-  const { width, height } = screen.getPrimaryDisplay().workAreaSize;
+  // The size to open at when there is no saved size: not the whole of a large or very wide screen.
+  const { width, height } = defaultWindowSize(screen.getPrimaryDisplay().workAreaSize);
 
   // Load the previous state with fallback to defaults.
   const windowState = windowStateKeeper({
@@ -47,7 +48,7 @@ export default (appState: unknown) => {
     // Create the window using the state information.
     x: windowState.x,
     y: windowState.y,
-    // If state is undefined, create window as maximized.
+    // With no saved state, open at the default size (Electron centres a window that has no position).
     width: windowState.width === undefined ? width : windowState.width,
     height: windowState.height === undefined ? height : windowState.height,
     icon: nativeImage.createFromPath("static/img/tray/default/tray.png"),
