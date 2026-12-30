@@ -209,7 +209,7 @@ export default function SettingSeeder(props: Props) {
                   {pinned.length === 0 ? (
                     <p className="help">{__("Nothing yet.")}</p>
                   ) : (
-                    <ul>
+                    <ul className="ul--no-style">
                       {pinned.map((stream) => (
                         <li key={stream.sd_hash} className="section__actions">
                           <span title={stream.sd_hash}>
@@ -226,7 +226,6 @@ export default function SettingSeeder(props: Props) {
             )}
             <SettingsRow
               title={__("Turn the seeder off")}
-              multirow
               subtitle={
                 settings && settings.forcedOff
                   ? __(
@@ -240,7 +239,6 @@ export default function SettingSeeder(props: Props) {
               <Field
                 type="checkbox"
                 name="seeder_disabled"
-                label={__("Do not run the seeder")}
                 checked={off}
                 disabled={!settings || saving || settings.forcedOff}
                 onChange={() => settings && save({ disabled: !settings.disabled })}
