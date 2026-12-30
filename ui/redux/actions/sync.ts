@@ -16,6 +16,7 @@ import { doAnalyticsTagSync, doHandleSyncComplete } from "redux/actions/app";
 import { selectUserVerifiedEmail } from "redux/selectors/user";
 import Comments from "comments";
 import { getSubsetFromKeysArray } from "util/sync-settings";
+import { isNoWalletError } from "util/no-wallet";
 
 let syncTimer = null;
 const SYNC_INTERVAL = 1000 * 60 * 5; // 5 minutes
@@ -517,10 +518,13 @@ export function doPreferenceSet(
         }
       })
       .catch((err) => {
-        dispatch({
-          type: ACTIONS.SYNC_FATAL_ERROR,
-          error: err,
-        });
+        // Without a wallet there is nowhere to save to. The preference stays in the app until there is one.
+        if (!isNoWalletError(err)) {
+          dispatch({
+            type: ACTIONS.SYNC_FATAL_ERROR,
+            error: err,
+          });
+        }
 
         if (fail) {
           fail();
@@ -545,6 +549,11 @@ export function doPreferenceGet(key: string, success: (...args: any) => any, fai
         return success(null);
       })
       .catch((err) => {
+        // Without a wallet there are no saved preferences: the same as a wallet that has none.
+        if (isNoWalletError(err)) {
+          return success(null);
+        }
+
         dispatch({
           type: ACTIONS.SYNC_FATAL_ERROR,
           error: err,

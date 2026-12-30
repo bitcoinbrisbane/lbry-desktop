@@ -43,6 +43,20 @@ describe("SplashScreen.updateStatus", () => {
     expect(splash.updateStatusCallback).not.toHaveBeenCalled();
   });
 
+  // A new computer on the Go daemon: there is no wallet file yet, and Your Wallet is where one is set up.
+  it("carries on when the daemon has no wallet yet", async () => {
+    lbry.status.mockResolvedValue({ is_running: true });
+    lbry.wallet_status.mockRejectedValue(new Error("Wallet does not exist."));
+    const splash = fakeSplash();
+    run(splash);
+    await flush();
+    expect(splash.updateStatusCallback).toHaveBeenCalledWith(
+      { is_running: true },
+      { is_encrypted: false, is_locked: false, is_syncing: false }
+    );
+    expect(splash.setState).not.toHaveBeenCalled();
+  });
+
   it("records the error when status fails", async () => {
     lbry.status.mockRejectedValue(new Error("connection refused"));
     const splash = fakeSplash();

@@ -12,6 +12,7 @@ import Card from "component/common/card";
 import I18nMessage from "component/i18nMessage";
 import { version as appVersion } from "package.json";
 import "css-doodle";
+import { isNoWalletError } from "util/no-wallet";
 
 const FORTY_FIVE_SECONDS = 45 * 1000;
 const UPDATE_INTERVAL = 1000; // 1 second
@@ -48,6 +49,15 @@ type State = {
   waitingForSync: number;
 };
 
+// Without a wallet file the launch goes on (see util/no-wallet). Any other error still stops it.
+function walletStatusOrNone(): Promise<WalletStatusResponse> {
+  return Lbry.wallet_status().catch((error) => {
+    if (isNoWalletError(error)) {
+      return { is_encrypted: false, is_locked: false, is_syncing: false } as WalletStatusResponse;
+    }
+    throw error;
+  });
+}
 export default class SplashScreen extends React.PureComponent<Props, State> {
   constructor(props: Props) {
     super(props);
@@ -121,7 +131,7 @@ export default class SplashScreen extends React.PureComponent<Props, State> {
       .then((status) => {
         const sdkStatus = status;
         const { wallet } = status;
-        return Lbry.wallet_status().then((walletStatus) => {
+        return walletStatusOrNone().then((walletStatus) => {
           if (sdkStatus.is_running && wallet && wallet.available_servers) {
             if (walletStatus.is_locked) {
               // Clear the error timeout, it might sit on this step for a while until someone enters their password
