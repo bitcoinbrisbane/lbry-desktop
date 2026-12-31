@@ -160,9 +160,7 @@ const WalletBalance = (props: Props) => {
           )}
           <div className="section__actions">
             {/* @ts-expect-error - TS2322 (ts-migration) */}
-            <Button button="primary" label={__("Buy")} icon={ICONS.BUY} navigate={`/$/${PAGES.BUY}`} />
-            {/* @ts-expect-error - TS2322 (ts-migration) */}
-            <Button button="secondary" label={__("Receive")} icon={ICONS.RECEIVE} navigate={`/$/${PAGES.RECEIVE}`} />
+            <Button button="primary" label={__("Receive")} icon={ICONS.RECEIVE} navigate={`/$/${PAGES.RECEIVE}`} />
             {/* @ts-expect-error - TS2322 (ts-migration) */}
             <Button button="secondary" label={__("Send")} icon={ICONS.SEND} navigate={`/$/${PAGES.SEND}`} />
           </div>

@@ -31,16 +31,14 @@ export default function YrblHelp(props: Props) {
             <p>
               {/* @ts-expect-error - TS2745, TS2322 (ts-migration) */}
               <I18nMessage tokens={{ lbc: <LbcSymbol /> }}>
-                Never fear though, there are tons of ways to earn %lbc%. You can earn or purchase %lbc%, or you can have
-                your friends send you some.
+                Never fear though, there are tons of ways to earn %lbc%. You can earn %lbc%, or you can have your
+                friends send you some.
               </I18nMessage>
             </p>
           </div>
         }
         actions={
           <div className="section__actions">
-            {/* @ts-expect-error - TS2322 (ts-migration) */}
-            <Button button="secondary" icon={ICONS.BUY} label={"Buy Credits"} navigate={`/$/${PAGES.BUY}`} />
             {includeWalletLink && (
               <Button
                 // @ts-expect-error - TS2322 (ts-migration)

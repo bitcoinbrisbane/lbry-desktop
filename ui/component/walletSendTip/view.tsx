@@ -318,13 +318,6 @@ function WalletSendTip(props: Props) {
                     label={__("Earn Rewards")}
                     navigate={`/$/${PAGES.REWARDS}`}
                   />
-                  <Button
-                    // @ts-expect-error - TS2322 (ts-migration)
-                    icon={ICONS.BUY}
-                    button="secondary"
-                    label={__("Buy/Swap Credits")}
-                    navigate={`/$/${PAGES.BUY}`}
-                  />
                   {/* @ts-expect-error - TS2322 (ts-migration) */}
                   <Button button="link" label={__("Nevermind")} onClick={doHideModal} />
                 </div>
