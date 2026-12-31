@@ -13925,7 +13925,7 @@ __metadata:
     react-google-recaptcha: ^2.0.1
     react-hot-loader: ^4.11.1
     react-modal: ^3.1.7
-    react-paginate: ^5.2.1
+    react-paginate: ^8.3.0
     react-redux: ^7.2.9
     react-router: ^5.1.0
     react-router-dom: ^5.1.0
@@ -17162,7 +17162,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"prop-types@npm:^15.5.0, prop-types@npm:^15.5.10, prop-types@npm:^15.5.8, prop-types@npm:^15.6.0, prop-types@npm:^15.6.1, prop-types@npm:^15.6.2, prop-types@npm:^15.7.2, prop-types@npm:^15.8.1":
+"prop-types@npm:^15, prop-types@npm:^15.5.0, prop-types@npm:^15.5.10, prop-types@npm:^15.5.8, prop-types@npm:^15.6.0, prop-types@npm:^15.6.1, prop-types@npm:^15.6.2, prop-types@npm:^15.7.2, prop-types@npm:^15.8.1":
   version: 15.8.1
   resolution: "prop-types@npm:15.8.1"
   dependencies:
@@ -17759,14 +17759,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-paginate@npm:^5.2.1":
-  version: 5.3.1
-  resolution: "react-paginate@npm:5.3.1"
+"react-paginate@npm:^8.3.0":
+  version: 8.3.0
+  resolution: "react-paginate@npm:8.3.0"
   dependencies:
-    prop-types: ^15.6.1
+    prop-types: ^15
   peerDependencies:
-    react: ^16.0.0
-  checksum: 2dd588ae5d12cbac23b7f1859ed2fe03e76e53afbdc220a4e770cb464d233ae5dd8f11fe6aa053a57b36c8f79be00bf9782be029c23bb29adfa503cca7ccbe0b
+    react: ^16 || ^17 || ^18 || ^19
+  checksum: f1f365a11558e3c97d9cc3e43a72ab4e80903fcab7e4a3a4e556fc97650a00f8c44e0146e4dfc0e242dd7eae2a34824f31ea719c3745be15d1abc5ac02296541
   languageName: node
   linkType: hard
 

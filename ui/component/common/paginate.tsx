@@ -57,6 +57,13 @@ function Paginate(props: Props) {
     }
   }, [urlParamPage, setCurrentPage]);
 
+  // Report the starting page once, so the parent loads it.
+  React.useEffect(() => {
+    if (onPageChange) {
+      onPageChange(currentPage);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     // Hide the paginate controls if we are loading or there is only one page
     // It should still be rendered to trigger the onPageChange callback
@@ -79,7 +86,6 @@ function Paginate(props: Props) {
             marginPagesDisplayed={2}
             onPageChange={(e) => handleChangePage(e.selected + 1)}
             forcePage={currentPage - 1}
-            initialPage={currentPage - 1}
             containerClassName="pagination"
           />
           {/* @ts-expect-error - TS2339 - Property 'fieldset-section' does not exist on type 'JSX.IntrinsicElements'. */}
