@@ -24,6 +24,8 @@ import { diskSpaceLinux, diskSpaceWindows, diskSpaceMac } from "../ui/util/disks
 import ignoreBrokenPipe from "./ignoreBrokenPipe";
 import { WalletStore } from "./wallet/store";
 import { registerWalletIpc } from "./wallet/ipc";
+import { EthereumReader } from "./wallet/ethereum";
+import { EthereumNodeSettings } from "./wallet/ethereumNodes";
 import { WalletService } from "./wallet/service";
 import { connectHub } from "./wallet/chain";
 import { SeederProcess, seederBinaryPath } from "./seeder/process";
@@ -151,13 +153,15 @@ const startSeeder = () => {
   try {
     const userData = app.getPath("userData");
     const binary = seederBinaryPath(process.env, process.platform, process.resourcesPath, __static);
-    seeder = new SeederController(path.join(userData, "seeder", "settings.json"), (settings) =>
-      new SeederProcess({
-        binary,
-        blobDirectory: path.join(userData, "seeder", "blobfiles"),
-        maxBytes: settings.maxBytes,
-        serve: settings.enabled,
-      }),
+    seeder = new SeederController(
+      path.join(userData, "seeder", "settings.json"),
+      (settings) =>
+        new SeederProcess({
+          binary,
+          blobDirectory: path.join(userData, "seeder", "blobfiles"),
+          maxBytes: settings.maxBytes,
+          serve: settings.enabled,
+        }),
       console.log,
       seederForcedOff(process.env)
     );
@@ -394,23 +398,26 @@ ipcMain.on("app:quit", () => {
 const walletStore = new WalletStore(path.join(app.getPath("userData"), "wallet"));
 // Tells the window when the wallet locks or unlocks, including when it locks itself after sitting idle.
 walletStore.onLockChange((status) => sendToRenderer("wallet:lockChanged", status));
-registerSeederIpc(
+registerSeederIpc(ipcMain, () => (seeder ? seeder.client : null), {
+  get settings() {
+    return seeder ? seeder.settings : DEFAULT_SETTINGS;
+  },
+  get running() {
+    return seeder ? seeder.running : false;
+  },
+  get forcedOff() {
+    return seeder ? seeder.forcedOff : seederForcedOff(process.env);
+  },
+  update: (patch) => (seeder ? seeder.update(patch) : Promise.reject(new Error("The seeder is not available"))),
+});
+const ethereumNodes = new EthereumNodeSettings(path.join(app.getPath("userData"), "wallet"));
+registerWalletIpc(
   ipcMain,
-  () => (seeder ? seeder.client : null),
-  {
-    get settings() {
-      return seeder ? seeder.settings : DEFAULT_SETTINGS;
-    },
-    get running() {
-      return seeder ? seeder.running : false;
-    },
-    get forcedOff() {
-      return seeder ? seeder.forcedOff : seederForcedOff(process.env);
-    },
-    update: (patch) => (seeder ? seeder.update(patch) : Promise.reject(new Error("The seeder is not available"))),
-  }
+  walletStore,
+  new WalletService(walletStore, () => connectHub("mainnet", `lbry-desktop/${app.getVersion()}`)),
+  new EthereumReader(() => ethereumNodes.urls()),
+  ethereumNodes
 );
-registerWalletIpc(ipcMain, walletStore, new WalletService(walletStore, () => connectHub("mainnet", `lbry-desktop/${app.getVersion()}`)));
 
 ipcMain.on("app:setBadge", (event, text) => {
   if (app.dock) app.dock.setBadge(text || "");

@@ -1,5 +1,7 @@
 import type { WalletStore } from "./store";
 import type { WalletService } from "./service";
+import type { EthereumReader } from "./ethereum";
+import type { EthereumNodeSettings } from "./ethereumNodes";
 
 // The part of Electron's ipcMain this needs, so the handlers can be tested without Electron.
 export interface IpcHandleRegistry {
@@ -8,7 +10,15 @@ export interface IpcHandleRegistry {
 
 // Every wallet:* channel answers { ok: true, result } or { ok: false, error: { name, message } }, because an
 // error thrown in a handler reaches the renderer with its class name lost.
-export function registerWalletIpc(ipcMain: IpcHandleRegistry, store: WalletStore, service?: WalletService) {
+const named = (name: string, message: string) => Object.assign(new Error(message), { name });
+
+export function registerWalletIpc(
+  ipcMain: IpcHandleRegistry,
+  store: WalletStore,
+  service?: WalletService,
+  ethereum?: Pick<EthereumReader, "overview">,
+  nodes?: Pick<EthereumNodeSettings, "get" | "set">
+) {
   const handle = (channel: string, fn: (...args: any[]) => unknown) =>
     ipcMain.handle(channel, async (_event, ...args) => {
       try {
@@ -29,6 +39,23 @@ export function registerWalletIpc(ipcMain: IpcHandleRegistry, store: WalletStore
   handle("wallet:reveal", (password) => store.reveal(password));
   handle("wallet:changePassword", (oldPassword, newPassword) => store.changePassword(oldPassword, newPassword));
   handle("wallet:addresses", (chain, start, count) => store.addresses(chain, start, count));
+
+  if (ethereum) {
+    // The Ethereum account's address is in the wallet file, so its balances can be read while the wallet is locked.
+    handle("wallet:ethereum", () => {
+      const status = store.status();
+      if (!status.exists) throw named("WalletError", "There is no wallet yet.");
+      if (!status.ethAddress) {
+        throw named("WalletLockedError", "Unlock your wallet once to set up its USDT and USDC account.");
+      }
+      return ethereum.overview(status.ethAddress);
+    });
+  }
+
+  if (nodes) {
+    handle("wallet:ethereumNodes", () => nodes.get());
+    handle("wallet:setEthereumNodes", (urls) => nodes.set(urls));
+  }
 
   if (service) {
     handle("wallet:addressUnused", (params) => service.addressUnused(params || {}));

@@ -5,6 +5,7 @@ import Page from "component/page";
 import WalletBalance from "component/walletBalance";
 import Spinner from "component/spinner";
 import YrblWalletEmpty from "component/yrblWalletEmpty";
+import WalletStablecoins from "component/walletStablecoins";
 // @if TARGET='app'
 import WalletSetup from "component/walletSetup";
 // @endif
@@ -41,11 +42,15 @@ const WalletPage = (props: Props) => {
       {!loading && (
         <>
           {showIntro ? (
-            <YrblWalletEmpty includeWalletLink />
+            <div className="card-stack">
+              <YrblWalletEmpty includeWalletLink />
+              <WalletStablecoins />
+            </div>
           ) : (
             <div className="card-stack">
               {/* @ts-expect-error - TS2741 (ts-migration) */}
               <WalletBalance />
+              <WalletStablecoins />
               <TxoList search={search} />
             </div>
           )}
