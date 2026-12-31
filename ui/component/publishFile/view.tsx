@@ -3,7 +3,7 @@ import * as ICONS from "constants/icons";
 import React, { useState, useEffect } from "react";
 // @ts-expect-error - TS2792 - Cannot find module 'electron'. Did you mean to set the 'moduleResolution' option to 'node', or to add aliases to the 'paths' option?
 import { ipcRenderer } from "electron";
-import { regexInvalidURI } from "util/lbryURI";
+import { defaultPublishName } from "util/publish-name";
 import PostEditor from "component/postEditor";
 import FileSelector from "component/common/file-selector";
 import Button from "component/button";
@@ -216,12 +216,6 @@ function PublishFile(props: Props) {
     }
   }
 
-  function parseName(newName: unknown) {
-    const INVALID_URI_CHARS = new RegExp(regexInvalidURI, "gu");
-    // @ts-expect-error - TS2339 - Property 'replace' does not exist on type 'unknown'.
-    return newName.replace(INVALID_URI_CHARS, "-");
-  }
-
   function handleTitleChange(event: FormFieldChangeEvent) {
     const title = event.target.value;
     // Update title
@@ -297,10 +291,8 @@ function PublishFile(props: Props) {
     // Only DEFAULT the name from the file name — never overwrite a name the
     // user already entered (and never let the 'post.md' temp file used for
     // text posts rename a post; see #592 / #594).
-    if (!isStillEditing && !name) {
-      const fileWithoutExtension = path.parse(fileData.path).name;
-      updatePublishForm({ name: parseName(fileWithoutExtension) });
-    }
+    const defaultName = defaultPublishName(fileData.path, name, isStillEditing);
+    if (defaultName !== null) updatePublishForm({ name: defaultName });
   }
 
   function handleFileChange(fileWithPath: FileWithPath) {
