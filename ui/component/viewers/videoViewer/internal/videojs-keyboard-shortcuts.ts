@@ -5,6 +5,8 @@ import isUserTyping from "util/detect-typing";
 
 const SEEK_STEP_5 = 5;
 const SEEK_STEP = 10; // time to seek in seconds
+const SEEK_STEP_FINE = 1;
+const FRAME_STEP = 1 / 30; // The real frame rate isn't exposed by the video element, so assume a common one.
 
 // check if active (clicked) element is part of video div, used for keyboard shortcuts (volume etc)
 function activeElementIsPartOfVideoElement() {
@@ -72,6 +74,17 @@ function seekVideo(stepSize: number, playerRef: unknown, containerRef: unknown) 
     videoNode.currentTime = newDuration;
   }
   OVERLAY.showSeekedOverlay(player, Math.abs(stepSize), stepSize > 0);
+  player.userActive(true);
+}
+
+// Pause and move by about one frame.
+function stepFrame(isForward: boolean, playerRef: any, containerRef: any) {
+  const player = playerRef.current;
+  const videoNode = containerRef.current && containerRef.current.querySelector("video");
+  if (!videoNode || !player) return;
+  if (!videoNode.paused) videoNode.pause();
+  const newTime = videoNode.currentTime + (isForward ? FRAME_STEP : -FRAME_STEP);
+  videoNode.currentTime = Math.max(0, Math.min(newTime, videoNode.duration));
   player.userActive(true);
 }
 
@@ -144,15 +157,21 @@ const VideoJsKeyboardShorcuts = ({
     const videoNode = containerRef.current && containerRef.current.querySelector("video, audio");
     if (!videoNode || !player || isUserTyping()) return;
     handleSingleKeyActions(e, playerRef, containerRef);
-    handleShiftKeyActions(e, playerRef);
+    handleShiftKeyActions(e, playerRef, containerRef);
   }
 
-  function handleShiftKeyActions(e: KeyboardEvent, playerRef: unknown) {
+  function handleShiftKeyActions(e: KeyboardEvent, playerRef: unknown, containerRef: unknown) {
     if (e.altKey || e.ctrlKey || e.metaKey || !e.shiftKey) return;
     if (e.keyCode === KEYCODES.PERIOD) changePlaybackSpeed(true, playerRef);
     if (e.keyCode === KEYCODES.COMMA) changePlaybackSpeed(false, playerRef);
     if (e.keyCode === KEYCODES.N) playNext();
     if (e.keyCode === KEYCODES.P) playPrevious();
+    if (e.keyCode === KEYCODES.L) seekVideo(SEEK_STEP_FINE, playerRef, containerRef);
+    if (e.keyCode === KEYCODES.J) seekVideo(-SEEK_STEP_FINE, playerRef, containerRef);
+    if ((e.keyCode === KEYCODES.RIGHT || e.keyCode === KEYCODES.LEFT) && !focusIsOnControlOutsidePlayer()) {
+      e.preventDefault();
+      stepFrame(e.keyCode === KEYCODES.RIGHT, playerRef, containerRef);
+    }
   }
 
   function handleSingleKeyActions(e: KeyboardEvent, playerRef: unknown, containerRef: unknown) {
