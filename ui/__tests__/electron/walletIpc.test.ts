@@ -134,4 +134,48 @@ describe("wallet IPC", () => {
       }
     });
   });
+  describe("the buy channels", () => {
+    it("are only there when a runner is given, and pass their arguments on", async () => {
+      expect(setup().handlers["wallet:buyQuote"]).toBeUndefined();
+      const handlers: Record<string, (event: unknown, ...args: any[]) => Promise<any>> = {};
+      const ipcMain: any = { handle: (channel: string, fn: any) => (handlers[channel] = fn) };
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lbry-wallet-ipc-"));
+      const seen: any[] = [];
+      const buys: any = {
+        quote: async (params: any) => (seen.push(["quote", params]), { quote: {}, ready: {} }),
+        start: async (params: any) => (seen.push(["start", params]), { id: "1" }),
+        convert: async () => (seen.push(["convert"]), { id: "2" }),
+        list: () => [{ id: "1" }],
+        refresh: async () => {
+          throw Object.assign(new Error("A purchase is already under way."), { name: "BuyError" });
+        },
+      };
+      try {
+        registerWalletIpc(ipcMain, new WalletStore(dir), undefined, undefined, undefined, buys);
+        expect(await handlers["wallet:buyQuote"]({}, { usdt: "25" })).toEqual({
+          ok: true,
+          result: { quote: {}, ready: {} },
+        });
+        expect(await handlers["wallet:buyStart"]({}, { usdt: "25", minLbcRaw: "1" })).toEqual({
+          ok: true,
+          result: { id: "1" },
+        });
+        expect(await handlers["wallet:buyStart"]({})).toEqual({ ok: true, result: { id: "1" } });
+        expect(await handlers["wallet:buyConvert"]({})).toEqual({ ok: true, result: { id: "2" } });
+        expect(await handlers["wallet:buys"]({})).toEqual({ ok: true, result: [{ id: "1" }] });
+        expect(await handlers["wallet:buysRefresh"]({})).toEqual({
+          ok: false,
+          error: { name: "BuyError", message: "A purchase is already under way." },
+        });
+        expect(seen).toEqual([
+          ["quote", { usdt: "25" }],
+          ["start", { usdt: "25", minLbcRaw: "1" }],
+          ["start", {}],
+          ["convert"],
+        ]);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  });
 });
