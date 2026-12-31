@@ -80,13 +80,6 @@
     ]
   },
   "deb": {
-    "depends": [
-      "gconf2",
-      "gconf-service",
-      "libnotify4",
-      "libxtst6",
-      "libnss3"
-    ],
     "afterInstall": "build/linux/deb-after-install.sh"
   },
   "nsis": {

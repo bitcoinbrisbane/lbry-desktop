@@ -134,6 +134,33 @@ describe("Left/Right", () => {
   });
 });
 
+describe("fine seeking with Shift (#545)", () => {
+  const shift = { shiftKey: true };
+
+  it("L and J seek 1 s", () => {
+    press("L", 76, null, shift);
+    expect(video.currentTime).toBe(101);
+    press("J", 74, null, shift);
+    expect(video.currentTime).toBe(100);
+    expect(video.pause).not.toHaveBeenCalled();
+  });
+
+  it("arrows pause and step one frame", () => {
+    expect(press(...RIGHT, null, shift).defaultPrevented).toBe(true);
+    expect(video.pause).toHaveBeenCalledTimes(1);
+    expect(video.currentTime).toBeCloseTo(100 + 1 / 30);
+    press(...LEFT, null, shift);
+    expect(video.pause).toHaveBeenCalledTimes(1);
+    expect(video.currentTime).toBeCloseTo(100);
+  });
+
+  it("arrows are left to text fields and controls outside the player", () => {
+    expect(press(...RIGHT, document.getElementById("search"), shift).defaultPrevented).toBe(false);
+    expect(press(...RIGHT, document.getElementById("outside-link"), shift).defaultPrevented).toBe(false);
+    expect(video.currentTime).toBe(100);
+  });
+});
+
 describe("other shortcuts", () => {
   it("k pauses and m mutes, even with a button focused", () => {
     press("k", 75, document.getElementById("outside-button"));

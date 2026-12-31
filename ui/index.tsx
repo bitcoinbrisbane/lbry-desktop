@@ -28,6 +28,7 @@ import {
 } from "redux/actions/app";
 import Lbry from "lbry";
 import { installLocalWalletMethods } from "util/wallet/localWallet";
+import { isTextDropOnInput } from "util/text-drop";
 import { isURIValid } from "util/lbryURI";
 import { setSearchApi, setSearchProvider } from "redux/actions/search";
 import { doSetLanguage, doFetchLanguage, doUpdateIsNightAsync } from "redux/actions/settings";
@@ -232,11 +233,12 @@ document.addEventListener("click", (event) => {
   }
 });
 
+// Dropped files and links would navigate away from the app. Leave text dropped on an input to the browser.
 document.addEventListener("dragover", (event) => {
-  event.preventDefault();
+  if (!isTextDropOnInput(event)) event.preventDefault();
 });
 document.addEventListener("drop", (event) => {
-  event.preventDefault();
+  if (!isTextDropOnInput(event)) event.preventDefault();
 });
 
 function AppWrapper() {

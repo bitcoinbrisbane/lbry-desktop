@@ -13,6 +13,7 @@ import hlsQualitySelector from "./plugins/videojs-hls-quality-selector/plugin";
 import recsys from "./plugins/videojs-recsys/plugin";
 import qualityLevels from "videojs-contrib-quality-levels";
 import LbryVolumeBarClass from "./lbry-volume-bar";
+import "./playback-rate-menu-button";
 import keyboardShorcuts from "./videojs-keyboard-shortcuts";
 import events from "./videojs-events";
 import functions from "./videojs-functions";

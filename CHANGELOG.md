@@ -6,10 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
  - Player: 2.5x, 3x and 3.5x playback speeds ([#510](https://github.com/bitcoinbrisbane/lbry-desktop/issues/510))
+ - Player keys: Shift+J and Shift+L seek 1 second, Shift+Left and Shift+Right step one frame ([#545](https://github.com/bitcoinbrisbane/lbry-desktop/issues/545))
 
 ### Fixed
  - Following: "Oldest first" shows the actual oldest content, also when following more than 10 channels ([#588](https://github.com/bitcoinbrisbane/lbry-desktop/issues/588))
  - Page navigation shows the page number instead of "..." when only one page would be hidden ([#180](https://github.com/bitcoinbrisbane/lbry-desktop/issues/180))
+ - Player: the playback speed menu opens on click, not when the mouse passes over it ([#371](https://github.com/bitcoinbrisbane/lbry-desktop/issues/371))
+ - Text can be dragged and dropped into text fields ([#233](https://github.com/bitcoinbrisbane/lbry-desktop/issues/233))
+ - Homepage: "Top Content from Today" covers the last 24 hours, like the page it links to ([#326](https://github.com/bitcoinbrisbane/lbry-desktop/issues/326))
+ - Floating player: the close button can be reached with the keyboard ([#474](https://github.com/bitcoinbrisbane/lbry-desktop/issues/474))
+ - Linux: the .deb no longer depends on gconf ([#542](https://github.com/bitcoinbrisbane/lbry-desktop/issues/542))
 
 ## [1.0.4] - [2026-11-14]
 
