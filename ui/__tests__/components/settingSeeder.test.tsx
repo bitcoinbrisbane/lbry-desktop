@@ -66,7 +66,7 @@ const status = (extra: any = {}) => ({
 });
 
 function makeApi(given: any, overrides: any = {}): any {
-  const settings = { disabled: false, forcedOff: false, ...given };
+  const settings = { disabled: false, forcedOff: false, engine: "builtin", ...given };
   return {
     getSettings: jest.fn().mockResolvedValue(settings),
     status: jest.fn().mockResolvedValue(status()),
@@ -101,6 +101,40 @@ describe("SettingSeeder", () => {
     await renderIt(api);
     fireEvent.click(screen.getByTestId("seeder_enabled"));
     await waitFor(() => expect(api.setSettings).toHaveBeenCalledWith({ enabled: true }));
+  });
+
+  it("lets the person choose LBRY Oxide, and says what choosing it does", async () => {
+    const api = makeApi({ enabled: false, maxBytes: 5 * GIB, running: true, engine: "builtin" });
+    await renderIt(api);
+    expect(screen.getByText(/downloads version 0\.8\.2/)).toBeTruthy();
+    fireEvent.change(screen.getByTestId("seeder_engine"), { target: { value: "oxide" } });
+    await waitFor(() => expect(api.setSettings).toHaveBeenCalledWith({ engine: "oxide" }));
+  });
+
+  it("says how LBRY Oxide is sharing, and that a bridge sees what you hold", async () => {
+    const api = makeApi(
+      { enabled: true, maxBytes: 5 * GIB, running: true, engine: "oxide" },
+      { status: jest.fn().mockResolvedValue(status({ oxide: { role: "seed", giving: "bridge", reach: "no" } })) }
+    );
+    await renderIt(api);
+    expect(screen.getByText(/Sharing through a bridge, so no port needs to be open/)).toBeTruthy();
+    expect(screen.getByText(/who then sees your address and which content you hold/)).toBeTruthy();
+  });
+
+  it("shows the download, or why LBRY Oxide did not start", async () => {
+    await renderIt(
+      makeApi({ enabled: true, maxBytes: 5 * GIB, running: false, engine: "oxide", note: "Getting LBRY Oxide..." })
+    );
+    expect(screen.getByText("Getting LBRY Oxide...")).toBeTruthy();
+  });
+
+  it("names the same LBRY Oxide version the main process downloads", () => {
+    const view = require("fs").readFileSync(
+      require("path").join(__dirname, "../../component/settingSeeder/view.tsx"),
+      "utf8"
+    );
+    const { OXIDE_VERSION } = require("../../../electron/seeder/oxideRelease");
+    expect(view).toContain(`const OXIDE_VERSION = "${OXIDE_VERSION}";`);
   });
 
   it("shows the network once it is on and joined", async () => {

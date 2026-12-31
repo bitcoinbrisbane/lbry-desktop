@@ -31,8 +31,8 @@ describe("seeder settings", () => {
 
   it("saves and loads, privately", () => {
     const file = path.join(dir, "seeder", "settings.json");
-    saveSettings(file, { enabled: true, maxBytes: 2 * GIB, disabled: false });
-    expect(loadSettings(file)).toEqual({ enabled: true, maxBytes: 2 * GIB, disabled: false });
+    saveSettings(file, { enabled: true, maxBytes: 2 * GIB, disabled: false, engine: "builtin" });
+    expect(loadSettings(file)).toEqual({ enabled: true, maxBytes: 2 * GIB, disabled: false, engine: "builtin" });
     expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     expect(fs.readdirSync(path.dirname(file))).toEqual(["settings.json"]);
   });
@@ -61,7 +61,7 @@ describe("seeder settings", () => {
     expect(DEFAULT_SETTINGS.disabled).toBe(false);
     const file = path.join(dir, "old.json");
     fs.writeFileSync(file, JSON.stringify({ enabled: true, maxBytes: GIB }));
-    expect(loadSettings(file)).toEqual({ enabled: true, maxBytes: GIB, disabled: false });
+    expect(loadSettings(file)).toEqual({ enabled: true, maxBytes: GIB, disabled: false, engine: "builtin" });
   });
 
   it("reads LBRY_NO_SEEDER", () => {
@@ -152,6 +152,7 @@ describe("SeederController", () => {
       enabled: true,
       maxBytes: 2 * GIB,
       disabled: false,
+      engine: "builtin",
     });
   });
 
@@ -182,12 +183,12 @@ describe("SeederController", () => {
     expect(children.filter((child) => !child.killed)).toHaveLength(1);
     expect(children[children.length - 1].killed).toBe(false);
     expect(started).toHaveLength(4);
-    expect(controller.settings).toEqual({ enabled: false, maxBytes: GIB, disabled: false });
+    expect(controller.settings).toEqual({ enabled: false, maxBytes: GIB, disabled: false, engine: "builtin" });
     expect(controller.running).toBe(true);
   });
 
   it("does not start at all when it is turned off in the settings", async () => {
-    saveSettings(path.join(dir, "settings.json"), { enabled: true, maxBytes: GIB, disabled: true });
+    saveSettings(path.join(dir, "settings.json"), { enabled: true, maxBytes: GIB, disabled: true, engine: "builtin" });
     const controller = make();
     await controller.start();
     expect(started).toHaveLength(0);
@@ -251,7 +252,7 @@ describe("seeder settings IPC", () => {
   const setup = (update: (patch: unknown) => Promise<any>) => {
     const handlers: Record<string, (event: unknown, ...args: any[]) => unknown> = {};
     const settings = {
-      settings: { enabled: false, maxBytes: GIB, disabled: false },
+      settings: { enabled: false, maxBytes: GIB, disabled: false, engine: "builtin" as const },
       running: true,
       forcedOff: false,
       update,
@@ -264,17 +265,27 @@ describe("seeder settings IPC", () => {
     const handlers = setup(async () => ({}));
     expect(await handlers["seeder:getSettings"]({})).toEqual({
       ok: true,
-      result: { enabled: false, maxBytes: GIB, disabled: false, running: true, forcedOff: false },
+      result: {
+        enabled: false,
+        maxBytes: GIB,
+        disabled: false,
+        engine: "builtin",
+        running: true,
+        forcedOff: false,
+        note: null,
+      },
     });
   });
 
-  it("passes on only enabled, maxBytes and disabled", async () => {
+  it("passes on only enabled, maxBytes, disabled and engine", async () => {
     const update = jest.fn(async (patch: any) => ({ enabled: true, maxBytes: GIB, disabled: false, ...patch }));
     const handlers = setup(update);
     await handlers["seeder:setSettings"]({}, { enabled: true, listen: "0.0.0.0:1", binary: "/bin/sh" });
     expect(update).toHaveBeenLastCalledWith({ enabled: true });
     await handlers["seeder:setSettings"]({}, { disabled: true, forcedOff: false });
     expect(update).toHaveBeenLastCalledWith({ disabled: true });
+    await handlers["seeder:setSettings"]({}, { engine: "oxide", program: "/bin/sh" });
+    expect(update).toHaveBeenLastCalledWith({ engine: "oxide" });
   });
 
   it("says when the seeder is turned off by the environment", async () => {
