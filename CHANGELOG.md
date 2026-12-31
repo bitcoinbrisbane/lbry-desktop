@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
  - Following: "Oldest first" shows the actual oldest content, also when following more than 10 channels ([#588](https://github.com/bitcoinbrisbane/lbry-desktop/issues/588))
  - Page navigation shows the page number instead of "..." when only one page would be hidden ([#180](https://github.com/bitcoinbrisbane/lbry-desktop/issues/180))
+ - Player: the playback speed menu opens on click, not when the mouse passes over it ([#371](https://github.com/bitcoinbrisbane/lbry-desktop/issues/371))
 
 ## [1.0.4] - [2026-11-14]
 

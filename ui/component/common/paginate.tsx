@@ -62,7 +62,7 @@ function Paginate(props: Props) {
     if (onPageChange) {
       onPageChange(currentPage);
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     // Hide the paginate controls if we are loading or there is only one page

@@ -41,6 +41,7 @@ jest.mock("component/viewers/videoViewer/internal/lbry-volume-bar", () => ({
   __esModule: true,
   default: { replaceExisting: jest.fn() },
 }));
+jest.mock("component/viewers/videoViewer/internal/playback-rate-menu-button", () => ({}));
 jest.mock("component/viewers/videoViewer/internal/videojs-events", () => ({
   __esModule: true,
   default: () => ({ unmuteAndHideHint: jest.fn(), retryVideoAfterFailure: jest.fn(), initializeEvents: jest.fn() }),
