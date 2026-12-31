@@ -2,6 +2,8 @@ import {
   DEFAULT_ETH_RPC_URLS,
   ETHEREUM_TOKENS,
   EthereumReader,
+  STATE_VIEW,
+  usdtPriceFromSlot0,
   rpcUrlsFromEnvironment,
 } from "../../../electron/wallet/ethereum";
 
@@ -115,6 +117,67 @@ describe("EthereumReader", () => {
       new EthereumReader(["https://a.example"], fetchFn).overview("0xF39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
     ).rejects.toThrow();
     expect(seen).toHaveLength(0);
+  });
+
+  describe("prices", () => {
+    // sqrtPriceX96 for a given token1-per-token0 raw ratio.
+    const slot0 = (rawRatio: number) =>
+      word(BigInt(Math.round(Math.sqrt(rawRatio) * 2 ** 48)) << 48n) + "0".repeat(192);
+    const POOLS: Record<string, string> = {
+      // wLBC (8 decimals) at 0.001 USDT: 0.001 * 10^6 / 10^8 raw.
+      b94ad38df39255149c9491e1f28152989db850a9a47acf5b2eb6139ef437eba1: slot0(0.00001),
+      // ETH (18) at 1,600 USDT.
+      "72331fcb696b0151904c03584b66dc8365bc63f8a144d89a773384e3a579ca73": slot0(1600e6 / 1e18),
+      // USDC at 1.0008.
+      "8aa4e11cbdf30eedc92100f4c8a31ff748e201d44712cc8c90d189edaa8e4e47": slot0(1.0008),
+    };
+    const pricedNode = (broken?: string) => async (_url: string, init: any) => ({
+      ok: true,
+      status: 200,
+      json: async () =>
+        JSON.parse(init.body).map((call: any) => {
+          if (call.method === "eth_chainId") return { id: call.id, result: "0x1" };
+          if (call.method === "eth_getBalance") return { id: call.id, result: hex(ETH) };
+          const to = String(call.params[0].to).toLowerCase();
+          if (to === STATE_VIEW.toLowerCase()) {
+            const pool = String(call.params[0].data).slice(10);
+            expect(String(call.params[0].data).slice(0, 10)).toBe("0xc815641c");
+            if (pool === broken) return { id: call.id, error: { message: "execution reverted" } };
+            return { id: call.id, result: POOLS[pool] };
+          }
+          return { id: call.id, result: word(HOLDINGS[to] ?? 0n) };
+        }),
+    });
+
+    it("prices every coin in USDT from its Uniswap pool, and values the balance", async () => {
+      const overview = await new EthereumReader(["https://a.example"], pricedNode()).overview(ADDRESS);
+      const by = Object.fromEntries(overview.balances.map((b) => [b.symbol, b]));
+      expect(by.USDT).toMatchObject({ usdtPrice: 1, usdtValue: "12.50" });
+      expect(by.USDC.usdtPrice).toBeCloseTo(1.0008, 6);
+      expect(by.USDC.usdtValue).toBe("3.00");
+      expect(by.wLBC.usdtPrice).toBeCloseTo(0.001, 8);
+      expect(by.wLBC.usdtValue).toBe("1.00");
+      expect(by.ETH.usdtPrice).toBeCloseTo(1600, 3);
+      expect(by.ETH.usdtValue).toBe("80.00");
+      // The pool is not part of what the card needs to know.
+      expect(by.wLBC).not.toHaveProperty("usdtPool");
+    });
+
+    it("still gives the balances when a pool cannot be read", async () => {
+      const node = pricedNode("b94ad38df39255149c9491e1f28152989db850a9a47acf5b2eb6139ef437eba1");
+      const overview = await new EthereumReader(["https://a.example"], node).overview(ADDRESS);
+      const wlbc = overview.balances.find((b) => b.symbol === "wLBC")!;
+      expect(wlbc.amount).toBe("1000.00000001");
+      expect(wlbc.usdtPrice).toBeUndefined();
+      expect(wlbc.usdtValue).toBeUndefined();
+      expect(overview.balances.find((b) => b.symbol === "ETH")!.usdtValue).toBe("80.00");
+    });
+
+    it("reads no price from an answer that is not one", () => {
+      expect(usdtPriceFromSlot0("0x", 8)).toBeUndefined();
+      expect(usdtPriceFromSlot0(undefined, 8)).toBeUndefined();
+      expect(usdtPriceFromSlot0(word(0n), 8)).toBeUndefined();
+    });
   });
 
   it("knows USDT, USDC, wLBC and ETH", () => {

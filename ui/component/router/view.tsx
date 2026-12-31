@@ -26,6 +26,7 @@ import SignInVerifyPage from "page/signInVerify";
 
 // Chunk: "wallet/secondary"
 import ReceivePage from "page/receive";
+import BuyPage from "page/buy";
 import SendPage from "page/send";
 import WalletPage from "page/wallet";
 
@@ -309,6 +310,8 @@ function AppRouter(props: Props) {
       <PrivateRoute {...props} path={`/$/${PAGES.CHANNELS}`} component={ChannelsPage} />
       {/* @ts-expect-error - TS2322 - Type '{ path: string; component: any; currentScroll: number; isAuthenticated: boolean; location: { pathname: string; search: string; hash: string; }; history: { action: string; entries: { title: string; }[]; goBack: () => void; ... 7 more ...; listen: (arg1?: any) => () => void; }; ... 7 more ...; homepageData: any; }' is not assignable to type 'IntrinsicAttributes & Props & { component: any; isAuthenticated: boolean; }'. */}
       <PrivateRoute {...props} path={`/$/${PAGES.RECEIVE}`} component={ReceivePage} />
+      {/* @ts-expect-error - TS2322 (ts-migration) */}
+      <PrivateRoute {...props} path={`/$/${PAGES.BUY}`} component={BuyPage} />
       {/* @ts-expect-error - TS2322 - Type '{ path: string; component: any; currentScroll: number; isAuthenticated: boolean; location: { pathname: string; search: string; hash: string; }; history: { action: string; entries: { title: string; }[]; goBack: () => void; ... 7 more ...; listen: (arg1?: any) => () => void; }; ... 7 more ...; homepageData: any; }' is not assignable to type 'IntrinsicAttributes & Props & { component: any; isAuthenticated: boolean; }'. */}
       <PrivateRoute {...props} path={`/$/${PAGES.SEND}`} component={SendPage} />
       {/* @ts-expect-error - TS2322 - Type '{ path: string; component: any; currentScroll: number; isAuthenticated: boolean; location: { pathname: string; search: string; hash: string; }; history: { action: string; entries: { title: string; }[]; goBack: () => void; ... 7 more ...; listen: (arg1?: any) => () => void; }; ... 7 more ...; homepageData: any; }' is not assignable to type 'IntrinsicAttributes & Props & { component: any; isAuthenticated: boolean; }'. */}

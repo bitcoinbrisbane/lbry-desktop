@@ -47,4 +47,11 @@ export const localWallet = (ipc: IpcInvoker) => ({
   // The Ethereum nodes the balances are read from: the user's own, or the free defaults when there are none.
   ethereumNodes: () => walletCall(ipc, "wallet:ethereumNodes"),
   setEthereumNodes: (urls: string[]) => walletCall(ipc, "wallet:setEthereumNodes", urls),
+  // Buying LBC with the account's USDT: a price, then the purchase, which goes on in the main process.
+  buyQuote: (params: { usdt: string; slippageBps?: number }) => walletCall(ipc, "wallet:buyQuote", params),
+  buyStart: (params: { usdt: string; minLbcRaw: string; expectedLbc?: string }) =>
+    walletCall(ipc, "wallet:buyStart", params),
+  buyConvert: () => walletCall(ipc, "wallet:buyConvert"),
+  buys: () => walletCall(ipc, "wallet:buys"),
+  buysRefresh: () => walletCall(ipc, "wallet:buysRefresh"),
 });
