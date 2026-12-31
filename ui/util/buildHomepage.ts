@@ -260,7 +260,7 @@ export function GetLinksData(
       orderBy: CS.ORDER_BY_TOP_VALUE,
       claimType: ["stream"],
       limitClaimsPerChannel: 2,
-      releaseTime: `>${Math.floor(moment().subtract(1, "day").startOf("day").unix())}`,
+      releaseTime: `>${Math.floor(moment().subtract(1, "day").startOf("hour").unix())}`,
     },
   } as const;
 
@@ -275,7 +275,7 @@ export function GetLinksData(
       orderBy: CS.ORDER_BY_TOP_VALUE,
       claimType: ["stream"],
       limitClaimsPerChannel: 2,
-      releaseTime: `>${Math.floor(moment().subtract(1, "day").startOf("day").unix())}`,
+      releaseTime: `>${Math.floor(moment().subtract(1, "day").startOf("hour").unix())}`,
     },
   } as const;
 
