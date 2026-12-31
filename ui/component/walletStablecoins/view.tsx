@@ -5,7 +5,7 @@ import Button from "component/button";
 import Card from "component/common/card";
 import CopyableText from "component/copyableText";
 import QRCode from "component/common/qr-code";
-import { FormField } from "component/common/form";
+import { Form, FormField } from "component/common/form";
 import { localWallet } from "util/wallet/localWallet";
 
 type Status = { exists: boolean; locked: boolean; error?: string; ethAddress?: string };
@@ -17,6 +17,7 @@ type Nodes = { custom: string[]; defaults: string[] };
 export type StablecoinApi = {
   status: () => Promise<Status>;
   ethereum: () => Promise<Overview>;
+  unlock: (password: string) => Promise<Status>;
   ethereumNodes: () => Promise<Nodes>;
   setEthereumNodes: (urls: string[]) => Promise<Nodes>;
 };
@@ -54,6 +55,9 @@ export default function WalletStablecoins(props: Props) {
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [showQR, setShowQR] = React.useState(false);
+  const [password, setPassword] = React.useState("");
+  const [unlocking, setUnlocking] = React.useState(false);
+  const [unlockError, setUnlockError] = React.useState<string | null>(null);
   const [nodes, setNodes] = React.useState<Nodes | null>(null);
   const [showNodes, setShowNodes] = React.useState(false);
   const [nodeText, setNodeText] = React.useState("");
@@ -143,13 +147,49 @@ export default function WalletStablecoins(props: Props) {
 
   const title = __("USDT and USDC");
 
+  // Setting the account up needs the phrase once, so the password is asked for right here.
+  async function setUp() {
+    setUnlocking(true);
+    setUnlockError(null);
+    try {
+      setStatus(await wallet.unlock(password));
+      setPassword("");
+    } catch (e) {
+      setUnlockError(errorText(e));
+    } finally {
+      setUnlocking(false);
+    }
+  }
+
   if (!address) {
     return (
       <Card
         title={title}
         subtitle={__(
-          "Your wallet can also hold USDT and USDC on Ethereum, backed by the same recovery phrase. Unlock your wallet once to set this up."
+          "Your wallet can also hold USDT and USDC on Ethereum, backed by the same recovery phrase. Enter your wallet password once to set this up."
         )}
+        actions={
+          // @ts-expect-error - TS2769 - No overload matches this call.
+          <Form onSubmit={setUp} className="section">
+            <FormField
+              type="password"
+              name="wallet_stablecoins_password"
+              label={__("Wallet password")}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            {unlockError && <p className="error__text">{unlockError}</p>}
+            <div className="section__actions">
+              <Button
+                // @ts-expect-error - TS2322 (ts-migration)
+                button="primary"
+                type="submit"
+                label={unlocking ? __("Setting up...") : __("Set up USDT and USDC")}
+                disabled={!password || unlocking}
+              />
+            </div>
+          </Form>
+        }
       />
     );
   }

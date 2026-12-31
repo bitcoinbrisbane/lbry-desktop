@@ -21,7 +21,11 @@ jest.mock("component/button", () => {
   return {
     __esModule: true,
     default: (props: any) =>
-      MockReact.createElement("button", { onClick: props.onClick, disabled: props.disabled }, props.label),
+      MockReact.createElement(
+        "button",
+        { onClick: props.onClick, disabled: props.disabled, type: props.type || "button" },
+        props.label
+      ),
   };
 });
 
@@ -30,8 +34,24 @@ jest.mock("component/common/form", () => {
   const MockReact = require("react");
   return {
     __esModule: true,
+    Form: (props: any) =>
+      MockReact.createElement(
+        "form",
+        {
+          onSubmit: (e: any) => {
+            e.preventDefault();
+            props.onSubmit();
+          },
+        },
+        props.children
+      ),
     FormField: (props: any) =>
-      MockReact.createElement("textarea", { "aria-label": props.label, value: props.value, onChange: props.onChange }),
+      MockReact.createElement(props.type === "password" ? "input" : "textarea", {
+        "aria-label": props.label,
+        type: props.type === "password" ? "password" : undefined,
+        value: props.value,
+        onChange: props.onChange,
+      }),
   };
 });
 
@@ -82,6 +102,10 @@ function api(status: any, ethereum: () => Promise<any> = async () => OVERVIEW, c
   return {
     status: jest.fn(async () => status),
     ethereum: jest.fn(ethereum),
+    unlock: jest.fn(async (password: string) => {
+      if (password !== "correct horse") throw new Error("Incorrect password");
+      return { exists: true, locked: false, ethAddress: ADDRESS };
+    }),
     ethereumNodes: jest.fn(async () => ({ custom: kept, defaults: DEFAULT_NODES })),
     setEthereumNodes: jest.fn(async (urls: string[]) => {
       if (urls.some((url) => !url.startsWith("https://")))
@@ -128,13 +152,32 @@ describe("WalletStablecoins", () => {
       return () => {};
     };
     render(<WalletStablecoins wallet={wallet} subscribe={subscribe} />);
-    await waitFor(() => expect(screen.getByText(/Unlock your wallet once to set this up/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Enter your wallet password once to set this up/)).toBeTruthy());
     expect(wallet.ethereum).not.toHaveBeenCalled();
     expect(screen.queryByTestId("copyable")).toBeNull();
 
     act(() => announce({ exists: true, locked: false, ethAddress: ADDRESS }));
     await waitFor(() => expect(screen.getByTestId("copyable").textContent).toBe(ADDRESS));
     await waitFor(() => expect(wallet.ethereum).toHaveBeenCalledTimes(1));
+  });
+
+  it("sets the account up with the wallet password, right in the card", async () => {
+    const wallet = api({ exists: true, locked: true });
+    render(<WalletStablecoins wallet={wallet} subscribe={noSubscription} />);
+    await waitFor(() => expect(screen.getByLabelText("Wallet password")).toBeTruthy());
+    const button = () => screen.getByText("Set up USDT and USDC") as HTMLButtonElement;
+    expect(button().disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText("Wallet password"), { target: { value: "wrong" } });
+    fireEvent.click(button());
+    await waitFor(() => expect(screen.getByText("Incorrect password")).toBeTruthy());
+    expect(screen.queryByTestId("copyable")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Wallet password"), { target: { value: "correct horse" } });
+    fireEvent.click(button());
+    await waitFor(() => expect(screen.getByTestId("copyable").textContent).toBe(ADDRESS));
+    await waitFor(() => expect(screen.getByText("12.5")).toBeTruthy());
+    expect(screen.queryByLabelText("Wallet password")).toBeNull();
   });
 
   it("keeps the address on screen when the balances cannot be read, and reads again on Refresh", async () => {
