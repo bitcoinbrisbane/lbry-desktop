@@ -137,9 +137,9 @@ describe("WalletStablecoins", () => {
     const wallet = api({ exists: true, locked: true, ethAddress: ADDRESS });
     render(<WalletStablecoins wallet={wallet} subscribe={noSubscription} />);
     await waitFor(() => expect(screen.getByTestId("copyable").textContent).toBe(ADDRESS));
-    await waitFor(() => expect(screen.getByText("12.5")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("12.50")).toBeTruthy());
     const rows = Array.from(document.querySelectorAll("tr")).map((row) => row.textContent);
-    expect(rows).toEqual(["USDT12.5", "USDC3", "wLBC0", "ETH pays the network fee0.05"]);
+    expect(rows).toEqual(["USDT12.50", "USDC3.00", "wLBC0", "ETH pays the network fee0.05"]);
     expect(screen.getByText("Balances from node.example.")).toBeTruthy();
     expect(screen.getByText(/Send only USDT, USDC, wLBC or ETH on the Ethereum network/)).toBeTruthy();
   });
@@ -176,7 +176,7 @@ describe("WalletStablecoins", () => {
     fireEvent.change(screen.getByLabelText("Wallet password"), { target: { value: "correct horse" } });
     fireEvent.click(button());
     await waitFor(() => expect(screen.getByTestId("copyable").textContent).toBe(ADDRESS));
-    await waitFor(() => expect(screen.getByText("12.5")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("12.50")).toBeTruthy());
     expect(screen.queryByLabelText("Wallet password")).toBeNull();
   });
 
@@ -195,7 +195,7 @@ describe("WalletStablecoins", () => {
 
     fail = false;
     fireEvent.click(screen.getByText("Refresh"));
-    await waitFor(() => expect(screen.getByText("12.5")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("12.50")).toBeTruthy());
     expect(screen.queryByText(/could not be read/)).toBeNull();
     expect(wallet.ethereum).toHaveBeenCalledTimes(2);
   });
@@ -289,5 +289,15 @@ describe("tidyAmount", () => {
     expect(tidyAmount("1000.00000001")).toBe("1000.00000001");
     expect(tidyAmount("100")).toBe("100");
     expect(tidyAmount("n/a")).toBe("n/a");
+  });
+
+  it("shows dollar coins as money", () => {
+    expect(tidyAmount("1.0", "USDT")).toBe("1.00");
+    expect(tidyAmount("1", "USDC")).toBe("1.00");
+    expect(tidyAmount("12.500000", "USDT")).toBe("12.50");
+    expect(tidyAmount("0.0", "USDC")).toBe("0.00");
+    expect(tidyAmount("12.345600", "USDT")).toBe("12.3456");
+    expect(tidyAmount("3.0", "wLBC")).toBe("3");
+    expect(tidyAmount("0.05", "ETH")).toBe("0.05");
   });
 });

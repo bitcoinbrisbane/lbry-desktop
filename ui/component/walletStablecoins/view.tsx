@@ -36,10 +36,16 @@ function subscribeToMainProcess(listener: (status: Status) => void) {
   return () => ipcRenderer.removeListener("wallet:lockChanged", handler);
 }
 
-// "12.500000" reads as "12.5", "3.0" as "3", and what is not a plain number is left alone.
-export function tidyAmount(amount: string): string {
-  if (!/^\d+\.\d+$/.test(amount)) return amount;
-  return amount.replace(/0+$/, "").replace(/\.$/, "");
+// Dollar coins read as money: "1.0" is "1.00" and "12.500000" is "12.50", with more places only when they
+// are not zero. Other coins lose the zeros nobody reads: "3.0" is "3". What is not a plain number is left alone.
+const DOLLAR_COINS = ["USDT", "USDC"];
+
+export function tidyAmount(amount: string, symbol?: string): string {
+  if (!/^\d+(\.\d+)?$/.test(amount)) return amount;
+  const [whole, places = ""] = amount.split(".");
+  let kept = places.replace(/0+$/, "");
+  if (symbol && DOLLAR_COINS.includes(symbol)) kept = kept.padEnd(2, "0");
+  return kept ? `${whole}.${kept}` : whole;
 }
 
 // The wallet's Ethereum account: where its USDT and USDC are, with wLBC and the ETH that pays the network fee.
@@ -211,7 +217,7 @@ export default function WalletStablecoins(props: Props) {
                       <strong>{balance.symbol}</strong>
                       {balance.symbol === "ETH" && <span className="help"> {__("pays the network fee")}</span>}
                     </td>
-                    <td className="table__item--align-right">{tidyAmount(balance.amount)}</td>
+                    <td className="table__item--align-right">{tidyAmount(balance.amount, balance.symbol)}</td>
                   </tr>
                 ))}
               </tbody>
