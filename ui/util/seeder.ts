@@ -10,6 +10,10 @@ export type SeederSettings = {
   disabled: boolean;
   forcedOff: boolean;
   running: boolean;
+  // Which program seeds: the app's own, or LBRY Oxide, which the app downloads.
+  engine: "builtin" | "oxide";
+  // A download under way, or why the program did not start.
+  note?: string | null;
 };
 
 // What the seeder has seen reach each port from outside. "unknown" is not "closed": nobody may have tried yet.
@@ -25,6 +29,8 @@ export type SeederStatus = {
   pinned_bytes?: number;
   serving: { listening?: boolean; port?: number; served?: number; [key: string]: unknown };
   dht: { listening?: boolean; connected?: boolean; nodes?: number; announced?: number; [key: string]: unknown };
+  // Only from LBRY Oxide: how it is sharing. giving is "bridge", "mesh" or "direct..."; reach "yes", "no", "unknown".
+  oxide?: { role: string; giving: string; reach: string; served_bytes: number };
 };
 
 export type SeederNode = { id: string; address: string; last_seen: string };
@@ -49,6 +55,13 @@ export type SeederPinJob = {
 };
 export type SeederPinnedStream = { sd_hash: string; blobs: number; bytes: number };
 
+export type SeederSettingsPatch = {
+  enabled?: boolean;
+  maxBytes?: number;
+  disabled?: boolean;
+  engine?: "builtin" | "oxide";
+};
+
 export async function seederCall(ipc: IpcInvoker, channel: string, ...args: any[]): Promise<any> {
   const reply = await ipc.invoke(channel, ...args);
   if (reply && reply.ok) return reply.result;
@@ -59,8 +72,7 @@ export async function seederCall(ipc: IpcInvoker, channel: string, ...args: any[
 
 export const seederApi = (ipc: IpcInvoker) => ({
   getSettings: (): Promise<SeederSettings> => seederCall(ipc, "seeder:getSettings"),
-  setSettings: (patch: { enabled?: boolean; maxBytes?: number; disabled?: boolean }): Promise<SeederSettings> =>
-    seederCall(ipc, "seeder:setSettings", patch),
+  setSettings: (patch: SeederSettingsPatch): Promise<SeederSettings> => seederCall(ipc, "seeder:setSettings", patch),
   status: (): Promise<SeederStatus> => seederCall(ipc, "seeder:status"),
   peers: (): Promise<SeederPeers> => seederCall(ipc, "seeder:peers"),
   pin: (sdHash: string): Promise<SeederPinJob> => seederCall(ipc, "seeder:blob_pin", { sd_hash: sdHash }),

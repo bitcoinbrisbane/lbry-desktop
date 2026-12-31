@@ -19,15 +19,26 @@ export interface ChildLike {
   stdout?: { on(event: "data", listener: (data: Buffer) => void): unknown } | null;
   stderr?: { on(event: "data", listener: (data: Buffer) => void): unknown } | null;
   on(event: "exit" | "error", listener: (...args: any[]) => void): unknown;
-  kill(): unknown;
+  kill(signal?: string): unknown;
 }
-export type SpawnFunction = (command: string, args: string[], options: { env: Record<string, string | undefined> }) => ChildLike;
+export type SpawnFunction = (
+  command: string,
+  args: string[],
+  options: { env: Record<string, string | undefined>; cwd?: string }
+) => ChildLike;
 
 // The binary: LBRY_SEEDER, else next to the daemon in the app's static folder.
-export function seederBinaryPath(env: Record<string, string | undefined>, platform: string, resourcesPath: string, staticPath: string): string {
+export function seederBinaryPath(
+  env: Record<string, string | undefined>,
+  platform: string,
+  resourcesPath: string,
+  staticPath: string
+): string {
   if (env.LBRY_SEEDER) return env.LBRY_SEEDER;
   const name = platform === "win32" ? "seeder.exe" : "seeder";
-  return env.NODE_ENV === "production" ? path.join(resourcesPath, "static/daemon", name) : path.join(staticPath, "daemon", name);
+  return env.NODE_ENV === "production"
+    ? path.join(resourcesPath, "static/daemon", name)
+    : path.join(staticPath, "daemon", name);
 }
 
 // Its own random credentials, not the daemon's: the seeder is a separate program and has no need of the daemon's.
@@ -84,7 +95,11 @@ export class SeederProcess {
       "--exit-with-parent",
     ];
     if (this.options.serve) args.push("--blob-listen", `0.0.0.0:${BLOB_PORT}`, "--dht-listen", `0.0.0.0:${DHT_PORT}`);
-    const env = { ...process.env, ADMIN_USERNAME: this.credentials.username, ADMIN_PASSWORD: this.credentials.password };
+    const env = {
+      ...process.env,
+      ADMIN_USERNAME: this.credentials.username,
+      ADMIN_PASSWORD: this.credentials.password,
+    };
 
     let child: ChildLike;
     try {

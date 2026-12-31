@@ -12,6 +12,7 @@ import {
   SeederApi,
   SeederPinnedStream,
   SeederSettings,
+  SeederSettingsPatch,
   SeederStatus,
   bytesToGb,
   gbToBytes,
@@ -21,6 +22,9 @@ import {
 // The form components are loosely typed; these keep the props honest here without a directive on every line.
 const Field: any = FormField;
 const Action: any = Button;
+
+// The LBRY Oxide release the main process downloads (electron/seeder/oxideRelease.ts).
+const OXIDE_VERSION = "0.8.2";
 
 const REFRESH_MS = 5000;
 const MIN_GB = 0.1;
@@ -65,7 +69,7 @@ export default function SettingSeeder(props: Props) {
     };
   }, [load, refreshMs]);
 
-  async function save(patch: { enabled?: boolean; maxBytes?: number; disabled?: boolean }) {
+  async function save(patch: SeederSettingsPatch) {
     setSaving(true);
     setError(null);
     try {
@@ -102,8 +106,9 @@ export default function SettingSeeder(props: Props) {
   const limitChanged = settings !== null && limitValid && gbToBytes(gb) !== settings.maxBytes;
 
   let statusLine: string;
+  const oxide = !!settings && settings.engine === "oxide";
   if (!settings) statusLine = __("Loading...");
-  else if (!settings.running) statusLine = __("The seeder is not running.");
+  else if (!settings.running) statusLine = settings.note || __("The seeder is not running.");
   else if (!status) statusLine = __("Starting...");
   else {
     const held = __("%count% blobs held, %size% of %limit% used.", {
@@ -119,7 +124,18 @@ export default function SettingSeeder(props: Props) {
 
   // Which of the two ports have been reached from outside. Only said once seeding is on and the seeder answers.
   let reachLine: string | null = null;
-  if (settings && settings.enabled && settings.running && status && status.reachability) {
+  if (settings && settings.enabled && settings.running && status && status.oxide) {
+    const { giving, reach } = status.oxide;
+    if (giving === "bridge") {
+      reachLine = __("Sharing through a bridge, so no port needs to be open on your router.");
+    } else if (giving === "mesh") {
+      reachLine = __("Sharing with other LBRY Oxide nodes directly, so no port needs to be open on your router.");
+    } else if (reach === "yes") {
+      reachLine = __("Reachable from outside: other people can find you and download from you.");
+    } else {
+      reachLine = __("Still finding out how this computer can be reached.");
+    }
+  } else if (settings && settings.enabled && settings.running && status && status.reachability) {
     const { tcp, udp } = status.reachability;
     if (tcp.state === "reachable" && udp.state === "reachable") {
       reachLine = __("Reachable from outside: other people can find you and download from you.");
@@ -149,9 +165,15 @@ export default function SettingSeeder(props: Props) {
               <>
                 <SettingsRow
                   title={__("Help seed LBRY content")}
-                  subtitle={__(
-                    "Share the content you keep on this computer with other people. This opens TCP port 3334 and UDP port 4445 and tells the network this computer's address. Other people can reach it only if those ports are forwarded on your router."
-                  )}
+                  subtitle={
+                    oxide
+                      ? __(
+                          "Share the content you keep on this computer with other people. LBRY Oxide opens TCP port 3334 and UDP port 4445, asks your router to forward them, and tells the network this computer's address. When nobody can reach those ports it shares through a bridge run by someone else, who then sees your address and which content you hold."
+                        )
+                      : __(
+                          "Share the content you keep on this computer with other people. This opens TCP port 3334 and UDP port 4445 and tells the network this computer's address. Other people can reach it only if those ports are forwarded on your router."
+                        )
+                  }
                   footer={
                     <>
                       <p className="help">{statusLine}</p>
@@ -166,6 +188,24 @@ export default function SettingSeeder(props: Props) {
                     disabled={!settings || saving}
                     onChange={() => settings && save({ enabled: !settings.enabled })}
                   />
+                </SettingsRow>
+                <SettingsRow
+                  title={__("Seeding program")}
+                  subtitle={__(
+                    "Built in is the app's own seeder. LBRY Oxide is a separate program by another author that can share without an open port. Choosing it downloads version %version% (about 16 MB) from its GitHub releases, checks the download, and runs it in place of the built-in seeder. Both use the same stored content.",
+                    { version: OXIDE_VERSION }
+                  )}
+                >
+                  <Field
+                    type="select"
+                    name="seeder_engine"
+                    value={settings ? settings.engine : "builtin"}
+                    disabled={!settings || saving}
+                    onChange={(e: any) => save({ engine: e.target.value })}
+                  >
+                    <option value="builtin">{__("Built in")}</option>
+                    <option value="oxide">{__("LBRY Oxide")}</option>
+                  </Field>
                 </SettingsRow>
                 <SettingsRow
                   title={__("Disk limit")}

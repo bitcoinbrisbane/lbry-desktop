@@ -1,17 +1,28 @@
 // TEMPORARY: goes with sidecar/seeder, see bitcoinbrisbane/lbry-desktop#814.
-import { SeederProcess } from "./process";
 import { loadSettings, saveSettings, sanitizeSettings, validateSettings, SeederSettings } from "./settings";
-import type { SeederClient } from "./client";
+
+// What the controller needs of a seeding program: the app's own seeder, or LBRY Oxide.
+export interface SeederEngineClient {
+  call(method: string, params?: Record<string, unknown>): Promise<unknown>;
+}
+export interface SeederEngine {
+  readonly client: SeederEngineClient;
+  readonly running: boolean;
+  start(): boolean | Promise<boolean>;
+  stop(): Promise<void>;
+}
 
 // Owns the seeder program and the person's settings for it: starts it, and restarts it when they change.
 export class SeederController {
   settings: SeederSettings;
-  private seeder: SeederProcess | null = null;
+  private seeder: SeederEngine | null = null;
+  // What to tell the person about starting it: a download under way, or why it did not start.
+  note: string | null = null;
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly settingsFile: string,
-    private readonly create: (settings: SeederSettings) => SeederProcess,
+    private readonly create: (settings: SeederSettings, note: (message: string | null) => void) => SeederEngine,
     private readonly log: (message: string) => void = console.log,
     // LBRY_NO_SEEDER: the seeder never starts, and the setting cannot change that.
     readonly forcedOff: boolean = false
@@ -20,7 +31,7 @@ export class SeederController {
   }
 
   // Null when there is no seeder running, for the IPC handlers.
-  get client(): SeederClient | null {
+  get client(): SeederEngineClient | null {
     return this.seeder && this.seeder.running ? this.seeder.client : null;
   }
 
@@ -57,26 +68,36 @@ export class SeederController {
       const changed =
         next.enabled !== this.settings.enabled ||
         next.maxBytes !== this.settings.maxBytes ||
-        next.disabled !== this.settings.disabled;
+        next.disabled !== this.settings.disabled ||
+        next.engine !== this.settings.engine;
       this.settings = next;
       saveSettings(this.settingsFile, next);
       if (changed) {
         await this.halt();
-        this.launch();
+        if (next.engine === "oxide" && !this.disabled) {
+          // Not waited for: LBRY Oxide may have to be downloaded first, and the answer should not hang on that.
+          this.note = "Getting LBRY Oxide...";
+          this.queue = this.queue.then(() => this.launch()).catch(() => undefined);
+        } else {
+          await this.launch();
+        }
       }
       return next;
     });
   }
 
-  private launch() {
+  private async launch() {
     if (this.seeder) return;
+    this.note = null;
     if (this.disabled) {
       this.log(this.forcedOff ? "Seeder: turned off by LBRY_NO_SEEDER" : "Seeder: turned off in the settings");
       return;
     }
     try {
-      const seeder = this.create(this.settings);
-      this.seeder = seeder.start() ? seeder : null;
+      const seeder = this.create(this.settings, (message) => {
+        this.note = message;
+      });
+      this.seeder = (await seeder.start()) ? seeder : null;
     } catch (error) {
       this.log(`Seeder: could not start: ${(error as Error).message}`);
       this.seeder = null;

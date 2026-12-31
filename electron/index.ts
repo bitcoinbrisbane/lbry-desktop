@@ -32,6 +32,8 @@ import { SeederProcess, seederBinaryPath } from "./seeder/process";
 import { SeederController } from "./seeder/controller";
 import { DEFAULT_SETTINGS, seederForcedOff } from "./seeder/settings";
 import { registerSeederIpc } from "./seeder/ipc";
+import { OxideProcess } from "./seeder/oxideProcess";
+import { ensureOxide } from "./seeder/oxideRelease";
 
 // Before anything logs: a closed stdout/stderr must not crash the app (#601).
 ignoreBrokenPipe(process.stdout, process.stderr);
@@ -153,15 +155,31 @@ const startSeeder = () => {
   try {
     const userData = app.getPath("userData");
     const binary = seederBinaryPath(process.env, process.platform, process.resourcesPath, __static);
+    const blobDirectory = path.join(userData, "seeder", "blobfiles");
     seeder = new SeederController(
       path.join(userData, "seeder", "settings.json"),
-      (settings) =>
-        new SeederProcess({
-          binary,
-          blobDirectory: path.join(userData, "seeder", "blobfiles"),
-          maxBytes: settings.maxBytes,
-          serve: settings.enabled,
-        }),
+      (settings, note) =>
+        settings.engine === "oxide"
+          ? // LBRY Oxide, downloaded on first use, sharing the seeder's blob folder (#876).
+            new OxideProcess({
+              program: () =>
+                ensureOxide({
+                  directory: path.join(userData, "seeder", "oxide-program"),
+                  platform: process.platform,
+                  arch: process.arch,
+                }),
+              dataDirectory: path.join(userData, "seeder", "oxide"),
+              blobDirectory,
+              maxBytes: settings.maxBytes,
+              serve: settings.enabled,
+              note,
+            })
+          : new SeederProcess({
+              binary,
+              blobDirectory,
+              maxBytes: settings.maxBytes,
+              serve: settings.enabled,
+            }),
       console.log,
       seederForcedOff(process.env)
     );
@@ -407,6 +425,9 @@ registerSeederIpc(ipcMain, () => (seeder ? seeder.client : null), {
   },
   get forcedOff() {
     return seeder ? seeder.forcedOff : seederForcedOff(process.env);
+  },
+  get note() {
+    return seeder ? seeder.note : null;
   },
   update: (patch) => (seeder ? seeder.update(patch) : Promise.reject(new Error("The seeder is not available"))),
 });

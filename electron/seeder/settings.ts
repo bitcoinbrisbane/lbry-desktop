@@ -12,9 +12,19 @@ export type SeederSettings = {
   maxBytes: number;
   // Do not run the seeder at all: no program, nothing stored, and the app hides its pages and buttons.
   disabled: boolean;
+  // Which program seeds: the app's own, or LBRY Oxide, which the app downloads (see oxideRelease.ts).
+  engine: SeederEngineName;
 };
 
-export const DEFAULT_SETTINGS: SeederSettings = { enabled: false, maxBytes: DEFAULT_MAX_BYTES, disabled: false };
+export type SeederEngineName = "builtin" | "oxide";
+const ENGINES: SeederEngineName[] = ["builtin", "oxide"];
+
+export const DEFAULT_SETTINGS: SeederSettings = {
+  enabled: false,
+  maxBytes: DEFAULT_MAX_BYTES,
+  disabled: false,
+  engine: "builtin",
+};
 
 // LBRY_NO_SEEDER=1 turns the seeder off completely whatever the setting says, for packagers, CI and anyone who wants
 // the app as it was before the seeder. The setting cannot turn it back on.
@@ -32,7 +42,10 @@ export function sanitizeSettings(input: unknown, fallback: SeederSettings = DEFA
     typeof raw === "number" && Number.isSafeInteger(raw) && raw >= MIN_MAX_BYTES && raw <= MAX_MAX_BYTES
       ? raw
       : fallback.maxBytes;
-  return { enabled, maxBytes, disabled };
+  const engine = ENGINES.includes(value.engine as SeederEngineName)
+    ? (value.engine as SeederEngineName)
+    : fallback.engine;
+  return { enabled, maxBytes, disabled, engine };
 }
 
 // Like sanitizeSettings, but says what was wrong, for a value the person typed.
@@ -40,6 +53,8 @@ export function validateSettings(input: unknown): string | null {
   const value = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   if ("enabled" in value && typeof value.enabled !== "boolean") return "enabled must be true or false";
   if ("disabled" in value && typeof value.disabled !== "boolean") return "disabled must be true or false";
+  if ("engine" in value && !ENGINES.includes(value.engine as SeederEngineName))
+    return "The seeding program must be builtin or oxide";
   if ("maxBytes" in value) {
     const raw = value.maxBytes;
     if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < MIN_MAX_BYTES || raw > MAX_MAX_BYTES) {
