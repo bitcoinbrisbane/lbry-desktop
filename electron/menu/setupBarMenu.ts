@@ -18,6 +18,16 @@ export default () => {
         { role: "copy" },
         { role: "paste" },
         { role: "selectAll" },
+        { type: "separator" },
+        {
+          label: "Find in Page",
+          accelerator: "CmdOrCtrl+F",
+          click: (menuItem, browserWindow) => {
+            if (browserWindow) {
+              browserWindow.webContents.send("find-in-page");
+            }
+          },
+        },
       ],
     },
     {

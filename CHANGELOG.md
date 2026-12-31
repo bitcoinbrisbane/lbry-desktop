@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+ - Find in page with Ctrl+F, or Cmd+F on macOS ([#384](https://github.com/bitcoinbrisbane/lbry-desktop/issues/384))
  - Player: 2.5x, 3x and 3.5x playback speeds ([#510](https://github.com/bitcoinbrisbane/lbry-desktop/issues/510))
  - Player keys: Shift+J and Shift+L seek 1 second, Shift+Left and Shift+Right step one frame ([#545](https://github.com/bitcoinbrisbane/lbry-desktop/issues/545))
 

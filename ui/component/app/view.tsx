@@ -7,6 +7,7 @@ import ReactModal from "react-modal";
 import { openContextMenu } from "util/context-menu";
 import useKonamiListener from "util/enhanced-layout";
 import FileRenderFloating from "component/fileRenderFloating";
+import FindInPage from "component/findInPage";
 import { withRouter } from "react-router";
 import usePrevious from "effects/use-previous";
 import REWARDS from "rewards";
@@ -352,6 +353,7 @@ function App(props: Props) {
       <ModalRouter />
       <FileDrop />
       <FileRenderFloating />
+      <FindInPage />
       {isEnhancedLayout && <Yrbl className="yrbl--enhanced" />}
 
       {showUpgradeButton && !isUpdateModalDisplayed && (
