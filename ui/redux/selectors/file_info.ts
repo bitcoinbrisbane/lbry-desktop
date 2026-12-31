@@ -95,10 +95,6 @@ export const selectTotalDownloadProgress = createSelector(selectDownloadingFileI
 
 export const selectFileInfoErrors = createSelector(selectState, (state) => state.errors || {});
 
-export const selectFileListPublishedSort = createSelector(selectState, (state) => state.fileListPublishedSort);
-
-export const selectFileListDownloadedSort = createSelector(selectState, (state) => state.fileListDownloadedSort);
-
 export const selectDownloadedUris = createSelector(
   selectFileInfosDownloaded,
   // We should use permament_url but it doesn't exist in file_list

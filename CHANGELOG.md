@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Added
+ - Player: 2.5x, 3x and 3.5x playback speeds ([#510](https://github.com/bitcoinbrisbane/lbry-desktop/issues/510))
+
+### Fixed
+ - Following: "Oldest first" shows the actual oldest content, also when following more than 10 channels ([#588](https://github.com/bitcoinbrisbane/lbry-desktop/issues/588))
+ - Page navigation shows the page number instead of "..." when only one page would be hidden ([#180](https://github.com/bitcoinbrisbane/lbry-desktop/issues/180))
+
 ## [1.0.4] - [2026-11-14]
 
 ### Added

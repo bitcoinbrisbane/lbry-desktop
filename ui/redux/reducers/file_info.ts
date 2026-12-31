@@ -1,13 +1,8 @@
 //@ts-nocheck
 import * as ACTIONS from "constants/action_types";
-import * as SORT_OPTIONS from "constants/sort_options";
-import * as PAGES from "constants/pages";
 
 const reducers: Record<string, any> = {};
-const defaultState = {
-  fileListPublishedSort: SORT_OPTIONS.DATE_NEW,
-  fileListDownloadedSort: SORT_OPTIONS.DATE_NEW,
-} as const;
+const defaultState = {} as const;
 
 reducers[ACTIONS.FILE_LIST_STARTED] = (state: unknown) =>
   Object.assign({}, state, {
@@ -136,19 +131,6 @@ reducers[ACTIONS.FILE_DELETE] = (state: unknown, action: unknown) => {
   return Object.assign({}, state, {
     byOutpoint: newByOutpoint,
     downloadingByOutpoint,
-  });
-};
-
-reducers[ACTIONS.SET_FILE_LIST_SORT] = (state: unknown, action: unknown) => {
-  const pageSortStates = {
-    [PAGES.PUBLISHED]: "fileListPublishedSort",
-    [PAGES.DOWNLOADED]: "fileListDownloadedSort",
-  } as const;
-  const pageSortState = pageSortStates[action.data.page];
-  const { value } = action.data;
-
-  return Object.assign({}, state, {
-    [pageSortState]: value,
   });
 };
 

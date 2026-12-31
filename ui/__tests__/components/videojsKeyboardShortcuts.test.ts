@@ -150,3 +150,22 @@ describe("other shortcuts", () => {
     expect(video.pause).not.toHaveBeenCalled();
   });
 });
+
+describe("playback speed", () => {
+  function pressAtRate(rate: number, key: string, keyCode: number) {
+    player.playbackRate = jest.fn((r?: number) => (r === undefined ? rate : (rate = r)));
+    press(key, keyCode, null, { shiftKey: true });
+    return rate;
+  }
+
+  it("> goes past 2x, up to 3.5x, and stops there (#510)", () => {
+    expect(pressAtRate(2, ">", 190)).toBe(2.5);
+    expect(pressAtRate(2.5, ">", 190)).toBe(3);
+    expect(pressAtRate(3, ">", 190)).toBe(3.5);
+    expect(pressAtRate(3.5, ">", 190)).toBe(3.5);
+  });
+
+  it("< comes back down", () => {
+    expect(pressAtRate(2.5, "<", 188)).toBe(2);
+  });
+});

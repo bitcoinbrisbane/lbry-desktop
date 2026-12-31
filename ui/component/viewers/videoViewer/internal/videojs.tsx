@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Button from "component/button";
 import * as ICONS from "constants/icons";
+import { VIDEO_PLAYBACK_RATES } from "constants/player";
 import classnames from "classnames";
 import videojs from "video.js";
 // @ts-expect-error - TS2882 (ts-migration)
@@ -61,8 +62,6 @@ type Props = {
   playPrevious: () => void;
 };
 
-const videoPlaybackRates = [0.25, 0.5, 0.75, 1, 1.1, 1.25, 1.5, 1.75, 2];
-
 const IS_IOS =
   (/iPad|iPhone|iPod/.test(navigator.platform) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) &&
@@ -71,7 +70,7 @@ const IS_IOS =
 
 const VIDEO_JS_OPTIONS = {
   preload: "auto",
-  playbackRates: videoPlaybackRates,
+  playbackRates: VIDEO_PLAYBACK_RATES,
   responsive: true,
   controls: true,
   html5: {

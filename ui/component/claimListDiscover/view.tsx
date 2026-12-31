@@ -6,9 +6,9 @@ import usePersistedState from "effects/use-persisted-state";
 import { withRouter } from "react-router";
 import { MATURE_TAGS } from "constants/tags";
 import { createNormalizedClaimSearchKey } from "util/claim";
+import { getDefaultReleaseTime } from "util/claim-search-release-time";
 import { splitBySeparator } from "util/lbryURI";
 import Button from "component/button";
-import moment from "moment";
 import ClaimList from "component/claimList";
 import ClaimPreview from "component/claimPreview";
 import ClaimPreviewTile from "component/claimPreviewTile";
@@ -317,30 +317,14 @@ function ClaimListDiscover(props: Props) {
   if (releaseTime) {
     options.release_time = releaseTime;
   } else if (claimType !== CS.CLAIM_CHANNEL) {
-    if (orderParam === CS.ORDER_BY_TOP && freshnessParam !== CS.FRESH_ALL) {
-      // @ts-expect-error - TS2769 (ts-migration)
-      options.release_time = `>${Math.floor(moment().subtract(1, freshnessParam).startOf("hour").unix())}`;
-    } else if (orderParam === CS.ORDER_BY_NEW || orderParam === CS.ORDER_BY_TRENDING) {
-      // Warning - hack below
-      // If users are following more than 10 channels or tags, limit results to stuff less than a year old
-      // For more than 20, drop it down to 6 months
-      // This helps with timeout issues for users that are following a ton of stuff
-      // https://github.com/lbryio/lbry-sdk/issues/2420
-      if (
-        (options.channel_ids && options.channel_ids.length > 20) ||
-        (options.any_tags && options.any_tags.length > 20)
-      ) {
-        options.release_time = `>${Math.floor(moment().subtract(3, CS.FRESH_MONTH).startOf("week").unix())}`;
-      } else if (
-        (options.channel_ids && options.channel_ids.length > 10) ||
-        (options.any_tags && options.any_tags.length > 10)
-      ) {
-        options.release_time = `>${Math.floor(moment().subtract(1, CS.FRESH_YEAR).startOf("week").unix())}`;
-      } else {
-        // Hack for at least the New page until https://github.com/lbryio/lbry-sdk/issues/2591 is fixed
-        options.release_time = `<${Math.floor(moment().startOf("minute").unix())}`;
-      }
-    }
+    const defaultReleaseTime = getDefaultReleaseTime({
+      order: orderParam,
+      sort: sortByParam,
+      freshness: freshnessParam,
+      channelCount: options.channel_ids?.length,
+      tagCount: options.any_tags?.length,
+    });
+    if (defaultReleaseTime) options.release_time = defaultReleaseTime;
   }
 
   if (durationParam) {
