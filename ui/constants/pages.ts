@@ -70,7 +70,6 @@ export const WELCOME = "welcome";
 export const CREATOR_DASHBOARD = "dashboard";
 export const CHECKOUT = "checkout";
 export const CODE_2257 = "2257";
-export const BUY = "buy";
 export const RECEIVE = "receive";
 export const CHANNEL_NEW = "channel/new";
 export const NOTIFICATIONS = "notifications";

@@ -260,16 +260,6 @@ function WalletTipAmountSelector(props: Props) {
           label={__("Custom")}
           onClick={() => setUseCustomTip(true)}
         />
-        {activeTab === TAB_LBC && DEFAULT_TIP_AMOUNTS.some((val) => val > balance) && (
-          <Button
-            // @ts-expect-error - TS2322 (ts-migration)
-            button="secondary"
-            className="button-toggle-group-action"
-            icon={ICONS.BUY}
-            title={__("Buy or swap more LBRY Credits")}
-            navigate={`/$/${PAGES.BUY}`}
-          />
-        )}
       </div>
 
       {customTipAmount &&

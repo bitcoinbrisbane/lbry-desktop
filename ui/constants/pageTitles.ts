@@ -23,7 +23,6 @@ export const PAGE_TITLE = {
   [PAGES.WILD_WEST]: "Wild West",
 
   // --- Everything else in alphabetical order ---
-  [PAGES.BUY]: "Buy or Swap",
   [PAGES.CHANNELS]: "Your channels",
   [PAGES.CHANNELS_FOLLOWING]: "Following",
   [PAGES.CHANNELS_FOLLOWING_DISCOVER]: "Discover Channels",
