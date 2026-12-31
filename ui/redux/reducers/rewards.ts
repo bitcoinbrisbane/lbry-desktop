@@ -68,18 +68,12 @@ reducers[ACTIONS.CLAIM_REWARD_STARTED] = (state: unknown, action: unknown) => {
 
 reducers[ACTIONS.CLAIM_REWARD_SUCCESS] = (state: unknown, action: unknown) => {
   const { reward } = action.data;
-  const { unclaimedRewards } = state;
-
-  const index = unclaimedRewards.findIndex((ur) => ur.claim_code === reward.claim_code);
-  unclaimedRewards.splice(index, 1);
-
-  const { claimedRewardsById } = state;
-  claimedRewardsById[reward.id] = reward;
-
+  // Built as new values: the previous state is never changed, and a reward that is not in the unclaimed list (it was
+  // not fetched yet) removes nothing from it.
   const newState = {
     ...state,
-    unclaimedRewards: [...unclaimedRewards],
-    claimedRewardsById: { ...claimedRewardsById },
+    unclaimedRewards: state.unclaimedRewards.filter((ur) => ur.claim_code !== reward.claim_code),
+    claimedRewardsById: { ...state.claimedRewardsById, [reward.id]: reward },
   } as const;
 
   return setClaimRewardState(newState, reward, false, "");

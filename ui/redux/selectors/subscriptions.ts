@@ -16,9 +16,12 @@ import { getChannelFromClaim, isChannelClaim } from "util/claim";
 const selectState = (state: unknown) => state.subscriptions || {};
 
 // Returns the list of channel uris a user is subscribed to
+// Sorted as a copy: sorting the stored list in place would change redux state from a selector. Keyed on the list
+// itself, so the sorted copy stays the same object until the list changes.
+const selectStoredSubscriptions = (state: unknown) => selectState(state).subscriptions;
 export const selectSubscriptions = createSelector(
-  selectState,
-  (state) => state.subscriptions && state.subscriptions.sort((a, b) => a.channelName.localeCompare(b.channelName))
+  selectStoredSubscriptions,
+  (subscriptions) => subscriptions && [...subscriptions].sort((a, b) => a.channelName.localeCompare(b.channelName))
 );
 
 export const selectSubscriptionUris = createSelector(
