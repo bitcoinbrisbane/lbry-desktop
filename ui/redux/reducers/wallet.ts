@@ -274,7 +274,9 @@ export const walletReducer = handleActions(
     }),
 
     [ACTIONS.FETCH_SUPPORTS_COMPLETED]: (state: WalletState, action) => {
-      const byOutpoint = state.supports;
+      // A copy: adding to the stored object would change the previous state, and leave selectors that compare it
+      // by identity showing the old list.
+      const byOutpoint = { ...state.supports };
       const { supports } = action.data;
 
       supports.forEach((transaction) => {
@@ -291,7 +293,7 @@ export const walletReducer = handleActions(
       }: {
         outpoint: string;
       } = action.data;
-      const currentlyAbandoning = state.abandoningSupportsByOutpoint;
+      const currentlyAbandoning = { ...state.abandoningSupportsByOutpoint };
 
       currentlyAbandoning[outpoint] = true;
 
@@ -307,8 +309,8 @@ export const walletReducer = handleActions(
       }: {
         outpoint: string;
       } = action.data;
-      const byOutpoint = state.supports;
-      const currentlyAbandoning = state.abandoningSupportsByOutpoint;
+      const byOutpoint = { ...state.supports };
+      const currentlyAbandoning = { ...state.abandoningSupportsByOutpoint };
 
       delete currentlyAbandoning[outpoint];
       delete byOutpoint[outpoint];
@@ -527,7 +529,7 @@ export const walletReducer = handleActions(
 
     [ACTIONS.WALLET_LOCK_START]: (state: WalletState) => ({
       ...state,
-      walletLockPending: false,
+      walletLockPending: true,
       walletLockSucceded: null,
       walletLockResult: null,
     }),
