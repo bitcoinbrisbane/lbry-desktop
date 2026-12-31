@@ -2,7 +2,8 @@
 // reads; nothing here holds a key.
 //
 // The balances come from public Ethereum nodes over JSON-RPC, tried in turn. Whoever runs the node sees the
-// address that is asked about, as a block explorer would. LBRY_ETH_RPC_URLS (comma separated) names other nodes.
+// address that is asked about, as a block explorer would. A user can name their own nodes instead (see
+// ./ethereumNodes); LBRY_ETH_RPC_URLS (comma separated) replaces the built-in defaults.
 import { formatUnits, getAddress } from "ethers";
 
 export interface TokenInfo {
@@ -83,7 +84,8 @@ const quantity = (value: unknown, what: string): bigint => {
 
 export class EthereumReader {
   constructor(
-    private readonly rpcUrls: string[] = rpcUrlsFromEnvironment(),
+    /** The nodes to ask, or a way to get them each time, so a change of the setting applies at once. */
+    private readonly rpcUrls: string[] | (() => string[]) = rpcUrlsFromEnvironment(),
     private readonly fetchFn: Fetch = (globalThis as any).fetch,
     private readonly timeoutMs = 10_000,
     private readonly tokens: TokenInfo[] = ETHEREUM_TOKENS
@@ -134,7 +136,7 @@ export class EthereumReader {
       ),
     ];
     const failures: string[] = [];
-    for (const url of this.rpcUrls) {
+    for (const url of typeof this.rpcUrls === "function" ? this.rpcUrls() : this.rpcUrls) {
       try {
         const [chainId, ...results] = await this.batch(url, calls);
         if (quantity(chainId, "chain id") !== BigInt(ETHEREUM_CHAIN_ID)) {

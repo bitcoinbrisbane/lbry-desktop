@@ -25,6 +25,16 @@ jest.mock("component/button", () => {
   };
 });
 
+// The real form components pull in the markdown editor and redux actions.
+jest.mock("component/common/form", () => {
+  const MockReact = require("react");
+  return {
+    __esModule: true,
+    FormField: (props: any) =>
+      MockReact.createElement("textarea", { "aria-label": props.label, value: props.value, onChange: props.onChange }),
+  };
+});
+
 jest.mock("component/common/qr-code", () => {
   const MockReact = require("react");
   return {
@@ -65,8 +75,21 @@ beforeAll(() => {
     tokens ? Object.keys(tokens).reduce((out, key) => out.replace(`%${key}%`, tokens[key]), text) : text;
 });
 
-function api(status: any, ethereum: () => Promise<any> = async () => OVERVIEW) {
-  return { status: jest.fn(async () => status), ethereum: jest.fn(ethereum) };
+const DEFAULT_NODES = ["https://free-one.example", "https://free-two.example"];
+
+function api(status: any, ethereum: () => Promise<any> = async () => OVERVIEW, custom: string[] = []) {
+  let kept = custom;
+  return {
+    status: jest.fn(async () => status),
+    ethereum: jest.fn(ethereum),
+    ethereumNodes: jest.fn(async () => ({ custom: kept, defaults: DEFAULT_NODES })),
+    setEthereumNodes: jest.fn(async (urls: string[]) => {
+      if (urls.some((url) => !url.startsWith("https://")))
+        throw new Error("An Ethereum node must be an https address.");
+      kept = urls;
+      return { custom: kept, defaults: DEFAULT_NODES };
+    }),
+  };
 }
 
 const noSubscription = () => () => {};
@@ -154,6 +177,64 @@ describe("WalletStablecoins", () => {
     await waitFor(() => expect(wallet.ethereum).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByText("Refresh")).toBeTruthy());
     expect(document.querySelector("table")).toBeNull();
+  });
+});
+
+describe("the Ethereum node setting", () => {
+  const status = { exists: true, locked: true, ethAddress: ADDRESS };
+  const field = () => screen.getByLabelText("Your Ethereum nodes, one address to a line") as HTMLTextAreaElement;
+
+  it("says the free nodes are in use and lists them on request", async () => {
+    const wallet = api(status);
+    render(<WalletStablecoins wallet={wallet} subscribe={noSubscription} />);
+    await waitFor(() => expect(screen.getByText(/Reading from free public Ethereum nodes/)).toBeTruthy());
+    expect(screen.queryByLabelText("Your Ethereum nodes, one address to a line")).toBeNull();
+    fireEvent.click(screen.getByText("Change node"));
+    expect(field().value).toBe("");
+    expect(screen.getByText("The free nodes are: free-one.example, free-two.example.")).toBeTruthy();
+    // Nothing to save, and nothing to go back to.
+    expect((screen.getByText("Use these nodes") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText("Use the free nodes") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("keeps the user's own nodes, reads the balances again, and goes back to the free ones", async () => {
+    const wallet = api(status);
+    render(<WalletStablecoins wallet={wallet} subscribe={noSubscription} />);
+    await waitFor(() => expect(screen.getByText("Change node")).toBeTruthy());
+    await waitFor(() => expect(wallet.ethereum).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByText("Change node"));
+    fireEvent.change(field(), { target: { value: " https://mine.example/rpc \n\nhttps://other.example\n" } });
+    fireEvent.click(screen.getByText("Use these nodes"));
+
+    await waitFor(() => expect(screen.getByText(/Reading from your own Ethereum node/)).toBeTruthy());
+    expect(wallet.setEthereumNodes).toHaveBeenCalledWith(["https://mine.example/rpc", "https://other.example"]);
+    await waitFor(() => expect(wallet.ethereum).toHaveBeenCalledTimes(2));
+    expect(field().value).toBe("https://mine.example/rpc\nhttps://other.example");
+
+    fireEvent.click(screen.getByText("Use the free nodes"));
+    await waitFor(() => expect(screen.getByText(/Reading from free public Ethereum nodes/)).toBeTruthy());
+    expect(wallet.setEthereumNodes).toHaveBeenLastCalledWith([]);
+    await waitFor(() => expect(wallet.ethereum).toHaveBeenCalledTimes(3));
+  });
+
+  it("shows why an address was refused and keeps what was typed", async () => {
+    const wallet = api(status);
+    render(<WalletStablecoins wallet={wallet} subscribe={noSubscription} />);
+    await waitFor(() => expect(screen.getByText("Change node")).toBeTruthy());
+    fireEvent.click(screen.getByText("Change node"));
+    fireEvent.change(field(), { target: { value: "http://plain.example" } });
+    fireEvent.click(screen.getByText("Use these nodes"));
+    await waitFor(() => expect(screen.getByText("An Ethereum node must be an https address.")).toBeTruthy());
+    expect(field().value).toBe("http://plain.example");
+    expect(screen.getByText(/Reading from free public Ethereum nodes/)).toBeTruthy();
+  });
+
+  it("starts with the user's nodes when there are some", async () => {
+    const wallet = api(status, async () => OVERVIEW, ["https://mine.example/"]);
+    render(<WalletStablecoins wallet={wallet} subscribe={noSubscription} />);
+    await waitFor(() => expect(screen.getByText(/Reading from your own Ethereum node/)).toBeTruthy());
+    fireEvent.click(screen.getByText("Change node"));
+    expect(field().value).toBe("https://mine.example/");
   });
 });
 

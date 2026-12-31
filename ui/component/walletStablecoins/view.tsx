@@ -5,16 +5,20 @@ import Button from "component/button";
 import Card from "component/common/card";
 import CopyableText from "component/copyableText";
 import QRCode from "component/common/qr-code";
+import { FormField } from "component/common/form";
 import { localWallet } from "util/wallet/localWallet";
 
 type Status = { exists: boolean; locked: boolean; error?: string; ethAddress?: string };
 type Balance = { symbol: string; name: string; amount: string };
 type Overview = { address: string; balances: Balance[]; source: string };
+type Nodes = { custom: string[]; defaults: string[] };
 
 // The operations this needs from the wallet in the main process (see ui/util/wallet/localWallet).
 export type StablecoinApi = {
   status: () => Promise<Status>;
   ethereum: () => Promise<Overview>;
+  ethereumNodes: () => Promise<Nodes>;
+  setEthereumNodes: (urls: string[]) => Promise<Nodes>;
 };
 
 type Props = {
@@ -50,6 +54,11 @@ export default function WalletStablecoins(props: Props) {
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [showQR, setShowQR] = React.useState(false);
+  const [nodes, setNodes] = React.useState<Nodes | null>(null);
+  const [showNodes, setShowNodes] = React.useState(false);
+  const [nodeText, setNodeText] = React.useState("");
+  const [nodeError, setNodeError] = React.useState<string | null>(null);
+  const [savingNodes, setSavingNodes] = React.useState(false);
 
   const address = status && status.ethAddress;
 
@@ -86,6 +95,42 @@ export default function WalletStablecoins(props: Props) {
   React.useEffect(() => {
     if (address) read();
   }, [address, read]);
+
+  React.useEffect(() => {
+    let active = true;
+    wallet
+      .ethereumNodes()
+      .then((answer) => {
+        if (!active) return;
+        setNodes(answer);
+        setNodeText(answer.custom.join("\n"));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [wallet]);
+
+  // Keeps the nodes typed one to a line, or goes back to the free ones, and reads the balances from them.
+  async function saveNodes(urls: string[]) {
+    setSavingNodes(true);
+    setNodeError(null);
+    try {
+      const answer = await wallet.setEthereumNodes(urls);
+      setNodes(answer);
+      setNodeText(answer.custom.join("\n"));
+      refresh();
+    } catch (e) {
+      setNodeError(errorText(e));
+    } finally {
+      setSavingNodes(false);
+    }
+  }
+
+  const typedNodes = nodeText
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
 
   function refresh() {
     setLoading(true);
@@ -164,6 +209,58 @@ export default function WalletStablecoins(props: Props) {
           </div>
           {showQR && <QRCode value={address} size={256} paddingTop />}
           {overview && <p className="help">{__("Balances from %source%.", { source: overview.source })}</p>}
+
+          {nodes && (
+            <div className="section">
+              <p className="help">
+                {nodes.custom.length
+                  ? __("Reading from your own Ethereum node. No other node is asked.")
+                  : __(
+                      "Reading from free public Ethereum nodes. They see this address, as a block explorer would. You can use your own node instead."
+                    )}{" "}
+                <Button
+                  // @ts-expect-error - TS2322 (ts-migration)
+                  button="link"
+                  label={showNodes ? __("Hide node settings") : __("Change node")}
+                  onClick={() => setShowNodes(!showNodes)}
+                />
+              </p>
+              {showNodes && (
+                <React.Fragment>
+                  <FormField
+                    type="textarea"
+                    name="ethereum_nodes"
+                    label={__("Your Ethereum nodes, one address to a line")}
+                    placeholder="https://"
+                    value={nodeText}
+                    onChange={(e) => setNodeText(e.target.value)}
+                  />
+                  {nodeError && <p className="error__text">{nodeError}</p>}
+                  <div className="card__actions">
+                    <Button
+                      // @ts-expect-error - TS2322 (ts-migration)
+                      button="primary"
+                      label={savingNodes ? __("Saving...") : __("Use these nodes")}
+                      onClick={() => saveNodes(typedNodes)}
+                      disabled={savingNodes || typedNodes.length === 0}
+                    />
+                    <Button
+                      // @ts-expect-error - TS2322 (ts-migration)
+                      button="secondary"
+                      label={__("Use the free nodes")}
+                      onClick={() => saveNodes([])}
+                      disabled={savingNodes || nodes.custom.length === 0}
+                    />
+                  </div>
+                  <p className="help">
+                    {__("The free nodes are: %nodes%.", {
+                      nodes: nodes.defaults.map((url) => url.replace(/^https?:\/\//, "")).join(", "),
+                    })}
+                  </p>
+                </React.Fragment>
+              )}
+            </div>
+          )}
         </React.Fragment>
       }
     />
