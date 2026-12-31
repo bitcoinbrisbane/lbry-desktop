@@ -73,7 +73,7 @@ hidden.)
 
 ![The Peers page](docs/seeder/peers-page.png)
 
-**Turning it off.** To run the app without a seeder at all, tick "Do not run the seeder" in Settings → Seeding, or start
+**Turning it off.** To run the app without a seeder at all, switch on "Turn the seeder off" in Settings → Seeding, or start
 the app with `LBRY_NO_SEEDER=1` (which the setting cannot undo). Nothing is then started, stored or shared, and the
 Peers page and the Keep available button are hidden. Content you chose to keep stays on disk. The app still uses the
 Python `lbrynet` daemon it ships with unless `LBRY_DAEMON` points at another daemon, so starting without that variable
@@ -86,9 +86,15 @@ please report what you see.
 
 ## Install
 
-This fork doesn't publish builds yet. The last official release, v0.53.9 (February 2023), is on the
-[lbryio releases page](https://github.com/lbryio/lbry-desktop/releases) and at
-[lbry.com/get](https://lbry.com/get), for Windows, macOS and Debian-based Linux.
+Download the installer for Windows, macOS or Debian-based Linux from this fork's
+[releases page](https://github.com/bitcoinbrisbane/lbry-desktop/releases). What changed in each version is in the
+[changelog](CHANGELOG.md).
+
+The builds aren't signed, so Windows and macOS may warn you the first time. On macOS, right-click the app
+and choose Open.
+
+Coming from the official LBRY app or from 1.0.0? Back up your wallet first, then install the new version
+yourself: those versions don't look here for updates.
 
 _If the deb fails to install from the Ubuntu Software Center, install it with `sudo dpkg -i <path to deb>`,
 then run `sudo apt-get install -f` to install its dependencies._

@@ -2,27 +2,57 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [1.1.0] - [2026-12-31]
+
+1.0.3 and 1.0.4 were tagged but not published, so coming from 1.0.0 this release also brings everything listed under 1.0.2, 1.0.3 and 1.0.4 below.
 
 ### Added
- - Find in page with Ctrl+F, or Cmd+F on macOS ([#384](https://github.com/bitcoinbrisbane/lbry-desktop/issues/384))
- - Player: 2.5x, 3x and 3.5x playback speeds ([#510](https://github.com/bitcoinbrisbane/lbry-desktop/issues/510))
- - Player keys: Shift+J and Shift+L seek 1 second, Shift+Left and Shift+Right step one frame ([#545](https://github.com/bitcoinbrisbane/lbry-desktop/issues/545))
+ - Find in page with Ctrl+F, or Cmd+F on macOS ([#879](https://github.com/bitcoinbrisbane/lbry-desktop/pull/879), fixes [#384](https://github.com/bitcoinbrisbane/lbry-desktop/issues/384))
+ - Wallet: an Ethereum address from the same recovery phrase, showing your USDT, USDC, wLBC and ETH balances. It can receive but not send yet ([#873](https://github.com/bitcoinbrisbane/lbry-desktop/pull/873))
+ - Seeding (temporary, off by default): help share LBRY content from this computer, with a disk limit, in Settings → Seeding. It can also be turned off completely ([#831](https://github.com/bitcoinbrisbane/lbry-desktop/pull/831), [#850](https://github.com/bitcoinbrisbane/lbry-desktop/pull/850))
+ - "Keep available" on the file page keeps a copy of the content on this computer, and shares it if seeding is on ([#838](https://github.com/bitcoinbrisbane/lbry-desktop/pull/838))
+ - A Peers page in the side menu, listing the nodes and peers your seeder knows ([#837](https://github.com/bitcoinbrisbane/lbry-desktop/pull/837))
+ - History in the sidebar, below Library ([#865](https://github.com/bitcoinbrisbane/lbry-desktop/pull/865))
+ - A wallet backup shortcut in Settings → Account ([#864](https://github.com/bitcoinbrisbane/lbry-desktop/pull/864))
+ - Settings → System shows which wallet server is in use, and how to use one on this computer ([#855](https://github.com/bitcoinbrisbane/lbry-desktop/pull/855))
+ - Player: 2.5x, 3x and 3.5x playback speeds ([#877](https://github.com/bitcoinbrisbane/lbry-desktop/pull/877), fixes [#510](https://github.com/bitcoinbrisbane/lbry-desktop/issues/510))
+ - Player keys: Shift+J and Shift+L seek 1 second, Shift+Left and Shift+Right step one frame ([#878](https://github.com/bitcoinbrisbane/lbry-desktop/pull/878), fixes [#545](https://github.com/bitcoinbrisbane/lbry-desktop/issues/545))
 
 ### Fixed
- - Following: "Oldest first" shows the actual oldest content, also when following more than 10 channels ([#588](https://github.com/bitcoinbrisbane/lbry-desktop/issues/588))
- - Page navigation shows the page number instead of "..." when only one page would be hidden ([#180](https://github.com/bitcoinbrisbane/lbry-desktop/issues/180))
- - Player: the playback speed menu opens on click, not when the mouse passes over it ([#371](https://github.com/bitcoinbrisbane/lbry-desktop/issues/371))
- - Text can be dragged and dropped into text fields ([#233](https://github.com/bitcoinbrisbane/lbry-desktop/issues/233))
- - Homepage: "Top Content from Today" covers the last 24 hours, like the page it links to ([#326](https://github.com/bitcoinbrisbane/lbry-desktop/issues/326))
- - Floating player: the close button can be reached with the keyboard ([#474](https://github.com/bitcoinbrisbane/lbry-desktop/issues/474))
- - Linux: the .deb no longer depends on gconf ([#542](https://github.com/bitcoinbrisbane/lbry-desktop/issues/542))
+ - Linux: the .deb no longer depends on gconf, which newer Ubuntu versions don't have ([#878](https://github.com/bitcoinbrisbane/lbry-desktop/pull/878), fixes [#542](https://github.com/bitcoinbrisbane/lbry-desktop/issues/542))
+ - macOS: the back and menu buttons in the header can be clicked again ([#862](https://github.com/bitcoinbrisbane/lbry-desktop/pull/862))
+ - Your Wallet shows the wallet setup instead of loading forever when there is no wallet yet ([#863](https://github.com/bitcoinbrisbane/lbry-desktop/pull/863))
+ - The app starts when the daemon has no wallet yet ([#868](https://github.com/bitcoinbrisbane/lbry-desktop/pull/868))
+ - The app no longer crashes on a channel without metadata ([#813](https://github.com/bitcoinbrisbane/lbry-desktop/pull/813))
+ - The first window opens at a sensible size instead of filling a very wide screen ([#869](https://github.com/bitcoinbrisbane/lbry-desktop/pull/869))
+ - Uploads page: it no longer renders without end, and later pages can be opened ([#870](https://github.com/bitcoinbrisbane/lbry-desktop/pull/870))
+ - Following: "Oldest first" shows the actual oldest content, also when following more than 10 channels ([#877](https://github.com/bitcoinbrisbane/lbry-desktop/pull/877), fixes [#588](https://github.com/bitcoinbrisbane/lbry-desktop/issues/588))
+ - Homepage: "Top Content from Today" covers the last 24 hours, like the page it links to ([#878](https://github.com/bitcoinbrisbane/lbry-desktop/pull/878), fixes [#326](https://github.com/bitcoinbrisbane/lbry-desktop/issues/326))
+ - Page navigation shows the page number instead of "..." when only one page would be hidden ([#877](https://github.com/bitcoinbrisbane/lbry-desktop/pull/877), fixes [#180](https://github.com/bitcoinbrisbane/lbry-desktop/issues/180))
+ - Search: an exact search that is already in quotes is not quoted twice ([#845](https://github.com/bitcoinbrisbane/lbry-desktop/pull/845))
+ - LBRY URLs with a bid position, such as `lbry://video$2`, are read correctly ([#846](https://github.com/bitcoinbrisbane/lbry-desktop/pull/846))
+ - Text can be dragged and dropped into text fields ([#878](https://github.com/bitcoinbrisbane/lbry-desktop/pull/878), fixes [#233](https://github.com/bitcoinbrisbane/lbry-desktop/issues/233))
+ - Player: the playback speed menu opens on click, not when the mouse passes over it ([#878](https://github.com/bitcoinbrisbane/lbry-desktop/pull/878), fixes [#371](https://github.com/bitcoinbrisbane/lbry-desktop/issues/371))
+ - Player: the speaker icon updates when pressing M to unmute ([#861](https://github.com/bitcoinbrisbane/lbry-desktop/pull/861), fixes [#251](https://github.com/bitcoinbrisbane/lbry-desktop/issues/251))
+ - Floating player: the close button can be reached with the keyboard ([#878](https://github.com/bitcoinbrisbane/lbry-desktop/pull/878), fixes [#474](https://github.com/bitcoinbrisbane/lbry-desktop/issues/474))
+
+### Changed
+ - The app signs in to the daemon it starts, as the Go daemon requires ([#795](https://github.com/bitcoinbrisbane/lbry-desktop/pull/795))
+ - A guide to running search and the wallet server on your own computer ([#856](https://github.com/bitcoinbrisbane/lbry-desktop/pull/856))
+
+### Removed
+ - The MoonPay buy page, which no longer worked ([#872](https://github.com/bitcoinbrisbane/lbry-desktop/pull/872))
+
+### Known issues
+ - Coming from 1.0.0: install 1.1.0 manually, because 1.0.0 checks the old repository for updates
+ - Back up your wallet before upgrading, and start with a small amount when sending Credits
+ - The Ethereum address of a wallet with a LBRY recovery phrase can only be restored with this app, because other wallets don't read LBRY phrases
+ - Seeding has not been tested on the public network at scale
+ - macOS builds remain unsigned (right-click → Open); AppImage on Ubuntu 23.10+ needs the .deb or a sysctl toggle (see README)
 
 ## [1.0.4] - [2026-11-14]
 
 ### Added
- - Desktop: Open recently viewed content from History in the sidebar.
- - Desktop: Add a wallet backup shortcut in Settings → Account.
  - Client-side wallet: the app now creates or restores its own wallet, encrypted with a password you choose, and can bring in an existing LBRY wallet found on this computer. A recovery phrase is shown once at setup ([#755](https://github.com/bitcoinbrisbane/lbry-desktop/pull/755), [#763](https://github.com/bitcoinbrisbane/lbry-desktop/pull/763), [#764](https://github.com/bitcoinbrisbane/lbry-desktop/pull/764), [#769](https://github.com/bitcoinbrisbane/lbry-desktop/pull/769))
  - Unlock and auto-lock the wallet from the app (it locks itself after 15 minutes idle) ([#778](https://github.com/bitcoinbrisbane/lbry-desktop/pull/778))
  - Balance and sending Credits from the local wallet: the app builds, signs and broadcasts the transaction itself ([#781](https://github.com/bitcoinbrisbane/lbry-desktop/pull/781), [#782](https://github.com/bitcoinbrisbane/lbry-desktop/pull/782))
@@ -30,13 +60,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
  - The app version is shown in the window title and on the splash screen ([#761](https://github.com/bitcoinbrisbane/lbry-desktop/pull/761))
 
 ### Fixed
- - Desktop: Restore clicks on header controls while keeping the title bar draggable.
  - Receive: QR code is no longer cropped ([#780](https://github.com/bitcoinbrisbane/lbry-desktop/pull/780))
  - Receive: Get New Address gives a different address, and a failed lookup no longer leaves the button disabled ([#784](https://github.com/bitcoinbrisbane/lbry-desktop/pull/784))
- - Desktop: Show wallet setup on Your Wallet when no local wallet exists.
  - Wallet setup card layout and wording ([#772](https://github.com/bitcoinbrisbane/lbry-desktop/pull/772))
  - Splash screen shows a failing wallet status instead of hanging ([#748](https://github.com/bitcoinbrisbane/lbry-desktop/pull/748))
- - Player: The speaker icon now updates when pressing M to unmute ([#251](https://github.com/bitcoinbrisbane/lbry-desktop/issues/251))
  - Player keys: Space and arrows act once, and Space scrolls pages again ([#696](https://github.com/bitcoinbrisbane/lbry-desktop/pull/696))
  - Fewer needless state rebuilds and a faster blacklist lookup ([#694](https://github.com/bitcoinbrisbane/lbry-desktop/pull/694), [#698](https://github.com/bitcoinbrisbane/lbry-desktop/pull/698))
 
