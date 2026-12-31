@@ -65,10 +65,3 @@ export function doFetchFileInfos() {
     if (!isFetchingFileInfo) dispatch(doFileList());
   };
 }
-
-export function doSetFileListSort(page: unknown, value: unknown) {
-  return {
-    type: ACTIONS.SET_FILE_LIST_SORT,
-    data: { page, value },
-  };
-}

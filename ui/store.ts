@@ -48,11 +48,6 @@ function enableBatching(reducer: unknown) {
 }
 
 const contentFilter = createFilter("content", ["positions", "history"]);
-const fileInfoFilter = createFilter("fileInfo", [
-  "fileListPublishedSort",
-  "fileListDownloadedSort",
-  "fileListSubscriptionSort",
-]);
 const appFilter = createFilter("app", [
   "hasClickedComment",
   "searchOptionsExpanded",
@@ -75,7 +70,6 @@ const settingsFilter = createBlacklistFilter("settings", ["loadedLanguages", "la
 const collectionsFilter = createFilter("collections", ["builtin", "saved", "unpublished", "edited", "pending"]);
 const whiteListedReducers = [
   "claims",
-  "fileInfo",
   "publish",
   "wallet",
   "tags",
@@ -90,7 +84,6 @@ const whiteListedReducers = [
 
 const transforms = [
   claimsFilter,
-  fileInfoFilter,
   walletFilter,
   blockedFilter,
   tagsFilter,
