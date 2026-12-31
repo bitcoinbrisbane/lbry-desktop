@@ -1,7 +1,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { WalletError, WalletStore, WrongPasswordError } from "../../../electron/wallet/store";
+import { WalletError, WalletLockedError, WalletStore, WrongPasswordError } from "../../../electron/wallet/store";
 
 // The seed, first address and xprv/xpub below are from lbry-sdk's own tests (see ui/__tests__/lbc/keys.test.ts).
 const LBRY_SEED = "carbon smart garage balance margin twelve chest sword toast envelope bottom stomach absent";
@@ -429,6 +429,27 @@ describe("WalletStore: bringing in an existing lbrynet wallet", () => {
       const store = makeStore();
       await expect(store.unlock(PASSWORD)).rejects.toThrow(/Ethereum address does not match/);
       expect(store.status().locked).toBe(true);
+    });
+
+    it("hands out its key only while unlocked, as a copy", async () => {
+      const store = makeStore();
+      await store.import({
+        password: PASSWORD,
+        mnemonic: "test test test test test test test test test test test junk",
+        scheme: "bip44",
+      });
+      expect(() => store.withEthereumKey((key) => key)).toThrow(WalletLockedError);
+      await store.unlock(PASSWORD);
+      const first = store.withEthereumKey((key) => {
+        const hex = Buffer.from(key).toString("hex");
+        key.fill(0);
+        return hex;
+      });
+      expect(first).toBe("ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
+      // Wiping the copy did not wipe the wallet's own.
+      expect(store.withEthereumKey((key) => Buffer.from(key).toString("hex"))).toBe(first);
+      store.lock();
+      expect(() => store.withEthereumKey((key) => key)).toThrow(WalletLockedError);
     });
 
     it("keeps the address when the password changes", async () => {

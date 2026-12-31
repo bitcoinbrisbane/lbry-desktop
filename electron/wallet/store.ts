@@ -24,7 +24,7 @@ import {
 import { checkPhrase, cleanPhrase, generateMnemonic } from "../../extras/lbc/keys/mnemonic";
 import { getNetwork, type NetworkName } from "../../extras/lbc/networks";
 import { DEFAULT_KDF, openJson, sealJson, WrongPasswordError, type SealedBox } from "../../extras/lbc/vault";
-import { deriveEthereumAddress } from "./ethereumKey";
+import { deriveEthereumAddress, deriveEthereumKey } from "./ethereumKey";
 import { findLbrynetWallet, lbrynetWalletFiles } from "./lbrynet";
 
 export { WrongPasswordError };
@@ -114,6 +114,8 @@ export class WalletStore {
   private readonly lbrynetFiles: string[] | undefined;
   private readonly autoLockMs: number;
   private account: HDKey | null = null;
+  /** The Ethereum account's private key, held only while unlocked. */
+  private ethereumKey: Uint8Array | null = null;
   private lockTimer: ReturnType<typeof setTimeout> | null = null;
   private lockAt: number | null = null;
   private listeners = new Set<(status: WalletStatus) => void>();
@@ -298,6 +300,8 @@ export class WalletStore {
     account.wipePrivateData();
     this.write(wallet);
     this.account = null;
+    this.ethereumKey?.fill(0);
+    this.ethereumKey = null;
     return this.status();
   }
 
@@ -345,6 +349,8 @@ export class WalletStore {
       }
       this.account?.wipePrivateData();
       this.account = account;
+      this.ethereumKey?.fill(0);
+      this.ethereumKey = deriveEthereumKey(secret.mnemonic, wallet.scheme, secret.passphrase);
       this.touch();
       this.notify();
       return this.status();
@@ -355,6 +361,8 @@ export class WalletStore {
     const wasUnlocked = this.account !== null;
     this.account?.wipePrivateData();
     this.account = null;
+    this.ethereumKey?.fill(0);
+    this.ethereumKey = null;
     this.touch();
     if (wasUnlocked) this.notify();
     return this.status();
@@ -398,6 +406,16 @@ export class WalletStore {
       }
       return derivePrivateKey(account, chain, index);
     });
+  }
+
+  /**
+   * Runs `use` with a copy of the Ethereum account's private key, which is the caller's to wipe. Throws
+   * WalletLockedError when locked, and counts as use.
+   */
+  withEthereumKey<T>(use: (key: Uint8Array) => T): T {
+    if (!this.ethereumKey) throw new WalletLockedError();
+    this.touch();
+    return use(Uint8Array.from(this.ethereumKey));
   }
 
   /** Receiving (chain 0) or change (chain 1) addresses from the public key; works while locked. */

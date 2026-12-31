@@ -26,6 +26,8 @@ import { WalletStore } from "./wallet/store";
 import { registerWalletIpc } from "./wallet/ipc";
 import { EthereumReader } from "./wallet/ethereum";
 import { EthereumNodeSettings } from "./wallet/ethereumNodes";
+import { BuyRunner, connectTo } from "./wallet/buyRunner";
+import { BridgeClient } from "./wallet/bridgeApi";
 import { WalletService } from "./wallet/service";
 import { connectHub } from "./wallet/chain";
 import { SeederProcess, seederBinaryPath } from "./seeder/process";
@@ -411,12 +413,21 @@ registerSeederIpc(ipcMain, () => (seeder ? seeder.client : null), {
   update: (patch) => (seeder ? seeder.update(patch) : Promise.reject(new Error("The seeder is not available"))),
 });
 const ethereumNodes = new EthereumNodeSettings(path.join(app.getPath("userData"), "wallet"));
+const walletService = new WalletService(walletStore, () => connectHub("mainnet", `lbry-desktop/${app.getVersion()}`));
+const buyRunner = new BuyRunner({
+  dir: path.join(app.getPath("userData"), "wallet"),
+  store: walletStore,
+  provider: () => connectTo(ethereumNodes.urls()),
+  lbcAddress: () => walletService.addressUnused(),
+  bridge: new BridgeClient(),
+});
 registerWalletIpc(
   ipcMain,
   walletStore,
-  new WalletService(walletStore, () => connectHub("mainnet", `lbry-desktop/${app.getVersion()}`)),
+  walletService,
   new EthereumReader(() => ethereumNodes.urls()),
-  ethereumNodes
+  ethereumNodes,
+  buyRunner
 );
 
 ipcMain.on("app:setBadge", (event, text) => {
