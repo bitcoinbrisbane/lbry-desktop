@@ -9,7 +9,7 @@ import { Form, FormField } from "component/common/form";
 import { localWallet } from "util/wallet/localWallet";
 
 type Status = { exists: boolean; locked: boolean; error?: string; ethAddress?: string };
-type Balance = { symbol: string; name: string; amount: string };
+type Balance = { symbol: string; name: string; amount: string; usdtPrice?: number; usdtValue?: string };
 type Overview = { address: string; balances: Balance[]; source: string };
 type Nodes = { custom: string[]; defaults: string[] };
 
@@ -47,6 +47,16 @@ export function tidyAmount(amount: string, symbol?: string): string {
   if (symbol && DOLLAR_COINS.includes(symbol)) kept = kept.padEnd(2, "0");
   return kept ? `${whole}.${kept}` : whole;
 }
+
+// A price in USDT: cents for what costs a dollar or more, four significant figures for what costs less.
+export function tidyPrice(price: number): string {
+  if (!Number.isFinite(price) || price <= 0) return "";
+  if (price >= 1) return price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return Number(price.toPrecision(4)).toString();
+}
+
+const money = (value: string | number) =>
+  Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // The wallet's Ethereum account: where its USDT and USDC are, with wLBC and the ETH that pays the network fee.
 export default function WalletStablecoins(props: Props) {
@@ -210,6 +220,14 @@ export default function WalletStablecoins(props: Props) {
         <React.Fragment>
           {balances && (
             <table className="table table--condensed">
+              <thead>
+                <tr>
+                  <th>{__("Coin")}</th>
+                  <th className="table__item--align-right">{__("Balance")}</th>
+                  <th className="table__item--align-right">{__("Price / USDT")}</th>
+                  <th className="table__item--align-right">{__("Value / USDT")}</th>
+                </tr>
+              </thead>
               <tbody>
                 {balances.map((balance) => (
                   <tr key={balance.symbol}>
@@ -218,8 +236,26 @@ export default function WalletStablecoins(props: Props) {
                       {balance.symbol === "ETH" && <span className="help"> {__("pays the network fee")}</span>}
                     </td>
                     <td className="table__item--align-right">{tidyAmount(balance.amount, balance.symbol)}</td>
+                    <td className="table__item--align-right">
+                      {balance.usdtPrice === undefined ? "-" : tidyPrice(balance.usdtPrice)}
+                    </td>
+                    <td className="table__item--align-right">
+                      {balance.usdtValue === undefined ? "-" : money(balance.usdtValue)}
+                    </td>
                   </tr>
                 ))}
+                {balances.some((balance) => balance.usdtValue !== undefined) && (
+                  <tr>
+                    <td colSpan={3}>
+                      <strong>{__("Total")}</strong>
+                    </td>
+                    <td className="table__item--align-right">
+                      <strong>
+                        {money(balances.reduce((sum, balance) => sum + Number(balance.usdtValue || 0), 0))}
+                      </strong>
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -241,6 +277,12 @@ export default function WalletStablecoins(props: Props) {
           <div className="card__actions">
             <Button
               // @ts-expect-error - TS2322 (ts-migration)
+              button="primary"
+              label={__("Buy LBC")}
+              navigate="/$/buy"
+            />
+            <Button
+              // @ts-expect-error - TS2322 (ts-migration)
               button="secondary"
               label={loading ? __("Refreshing...") : __("Refresh")}
               onClick={refresh}
@@ -254,7 +296,13 @@ export default function WalletStablecoins(props: Props) {
             />
           </div>
           {showQR && <QRCode value={address} size={256} paddingTop />}
-          {overview && <p className="help">{__("Balances from %source%.", { source: overview.source })}</p>}
+          {overview && (
+            <p className="help">
+              {__("Balances from %source%. Prices are the Uniswap pool prices against USDT.", {
+                source: overview.source,
+              })}
+            </p>
+          )}
 
           {nodes && (
             <div className="section">

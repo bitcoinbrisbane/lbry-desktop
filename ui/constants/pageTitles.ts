@@ -34,6 +34,7 @@ export const PAGE_TITLE = {
   [PAGES.INVITE]: "Invite",
   [PAGES.LISTS]: "Lists",
   [PAGES.NOTIFICATIONS]: "Notifications",
+  [PAGES.BUY]: "Buy Credits",
   [PAGES.RECEIVE]: "Your address",
   [PAGES.REPORT]: "Report an issue or request a feature",
   [PAGES.REPORT_CONTENT]: "Report content",

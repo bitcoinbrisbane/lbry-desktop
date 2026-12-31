@@ -76,16 +76,17 @@ jest.mock("component/common/card", () => {
   };
 });
 
-import WalletStablecoins, { tidyAmount } from "component/walletStablecoins/view";
+import WalletStablecoins, { tidyAmount, tidyPrice } from "component/walletStablecoins/view";
 
 const ADDRESS = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 const OVERVIEW = {
   address: ADDRESS,
   source: "node.example",
   balances: [
-    { symbol: "USDT", name: "Tether USD", amount: "12.500000" },
-    { symbol: "USDC", name: "USD Coin", amount: "3.0" },
-    { symbol: "wLBC", name: "Wrapped LBC", amount: "0.0" },
+    { symbol: "USDT", name: "Tether USD", amount: "12.500000", usdtPrice: 1, usdtValue: "12.50" },
+    { symbol: "USDC", name: "USD Coin", amount: "3.0", usdtPrice: 1.00084, usdtValue: "3.00" },
+    { symbol: "wLBC", name: "Wrapped LBC", amount: "0.0", usdtPrice: 0.00099990541, usdtValue: "0.00" },
+    // Its pool could not be read: the balance still shows.
     { symbol: "ETH", name: "Ether", amount: "0.05" },
   ],
 };
@@ -137,10 +138,18 @@ describe("WalletStablecoins", () => {
     const wallet = api({ exists: true, locked: true, ethAddress: ADDRESS });
     render(<WalletStablecoins wallet={wallet} subscribe={noSubscription} />);
     await waitFor(() => expect(screen.getByTestId("copyable").textContent).toBe(ADDRESS));
-    await waitFor(() => expect(screen.getByText("12.50")).toBeTruthy());
-    const rows = Array.from(document.querySelectorAll("tr")).map((row) => row.textContent);
-    expect(rows).toEqual(["USDT12.50", "USDC3.00", "wLBC0", "ETH pays the network fee0.05"]);
-    expect(screen.getByText("Balances from node.example.")).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText("12.50").length).toBeGreaterThan(0));
+    const rows = Array.from(document.querySelectorAll("tbody tr")).map((row) =>
+      Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent)
+    );
+    expect(rows).toEqual([
+      ["USDT", "12.50", "1.00", "12.50"],
+      ["USDC", "3.00", "1.00", "3.00"],
+      ["wLBC", "0", "0.0009999", "0.00"],
+      ["ETH pays the network fee", "0.05", "-", "-"],
+      ["Total", "15.50"],
+    ]);
+    expect(screen.getByText(/Balances from node.example\. Prices are the Uniswap pool prices/)).toBeTruthy();
     expect(screen.getByText(/Send only USDT, USDC, wLBC or ETH on the Ethereum network/)).toBeTruthy();
   });
 
@@ -176,7 +185,7 @@ describe("WalletStablecoins", () => {
     fireEvent.change(screen.getByLabelText("Wallet password"), { target: { value: "correct horse" } });
     fireEvent.click(button());
     await waitFor(() => expect(screen.getByTestId("copyable").textContent).toBe(ADDRESS));
-    await waitFor(() => expect(screen.getByText("12.50")).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText("12.50").length).toBeGreaterThan(0));
     expect(screen.queryByLabelText("Wallet password")).toBeNull();
   });
 
@@ -195,7 +204,7 @@ describe("WalletStablecoins", () => {
 
     fail = false;
     fireEvent.click(screen.getByText("Refresh"));
-    await waitFor(() => expect(screen.getByText("12.50")).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText("12.50").length).toBeGreaterThan(0));
     expect(screen.queryByText(/could not be read/)).toBeNull();
     expect(wallet.ethereum).toHaveBeenCalledTimes(2);
   });
@@ -278,6 +287,16 @@ describe("the Ethereum node setting", () => {
     await waitFor(() => expect(screen.getByText(/Reading from your own Ethereum node/)).toBeTruthy());
     fireEvent.click(screen.getByText("Change node"));
     expect(field().value).toBe("https://mine.example/");
+  });
+});
+
+describe("tidyPrice", () => {
+  it("shows cents for dollars and four figures for fractions of a cent", () => {
+    expect(tidyPrice(1)).toBe("1.00");
+    expect(tidyPrice(1639.788952)).toBe("1,639.79");
+    expect(tidyPrice(0.00099990541)).toBe("0.0009999");
+    expect(tidyPrice(0.0123456)).toBe("0.01235");
+    expect(tidyPrice(0)).toBe("");
   });
 });
 

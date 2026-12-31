@@ -64,6 +64,7 @@ export const DEPRECATED__CHANNELS_FOLLOWING_MANAGE = "following/channels/manage"
 export const CHANNELS_FOLLOWING_DISCOVER = "following/discover";
 export const WALLET = "wallet";
 export const CHANNELS = "channels";
+export const BUY = "buy";
 export const EMBED = "embed";
 export const TOP = "top";
 export const WELCOME = "welcome";

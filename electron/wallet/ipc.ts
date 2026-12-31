@@ -2,6 +2,7 @@ import type { WalletStore } from "./store";
 import type { WalletService } from "./service";
 import type { EthereumReader } from "./ethereum";
 import type { EthereumNodeSettings } from "./ethereumNodes";
+import type { BuyRunner } from "./buyRunner";
 
 // The part of Electron's ipcMain this needs, so the handlers can be tested without Electron.
 export interface IpcHandleRegistry {
@@ -17,7 +18,8 @@ export function registerWalletIpc(
   store: WalletStore,
   service?: WalletService,
   ethereum?: Pick<EthereumReader, "overview">,
-  nodes?: Pick<EthereumNodeSettings, "get" | "set">
+  nodes?: Pick<EthereumNodeSettings, "get" | "set">,
+  buys?: Pick<BuyRunner, "quote" | "start" | "convert" | "list" | "refresh">
 ) {
   const handle = (channel: string, fn: (...args: any[]) => unknown) =>
     ipcMain.handle(channel, async (_event, ...args) => {
@@ -55,6 +57,14 @@ export function registerWalletIpc(
   if (nodes) {
     handle("wallet:ethereumNodes", () => nodes.get());
     handle("wallet:setEthereumNodes", (urls) => nodes.set(urls));
+  }
+
+  if (buys) {
+    handle("wallet:buyQuote", (params) => buys.quote(params || {}));
+    handle("wallet:buyStart", (params) => buys.start(params || {}));
+    handle("wallet:buyConvert", () => buys.convert());
+    handle("wallet:buys", () => buys.list());
+    handle("wallet:buysRefresh", () => buys.refresh());
   }
 
   if (service) {
