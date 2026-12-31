@@ -82,4 +82,56 @@ describe("wallet IPC", () => {
     expect(handlers).not.toHaveProperty("wallet:addressUnused");
     expect(handlers).toHaveProperty("wallet:status");
   });
+  describe("wallet:ethereum", () => {
+    function setupWithEthereum() {
+      const handlers: Record<string, (event: unknown, ...args: any[]) => Promise<any>> = {};
+      const ipcMain: any = { handle: (channel: string, fn: any) => (handlers[channel] = fn) };
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lbry-wallet-ipc-"));
+      const store = new WalletStore(dir, { kdfCost: { N: 1 << 10, r: 8, p: 1 } });
+      const asked: string[] = [];
+      const ethereum = {
+        overview: async (address: string) => {
+          asked.push(address);
+          return { address, chainId: 1, balances: [], source: "node.example" };
+        },
+      };
+      registerWalletIpc(ipcMain, store, undefined, ethereum);
+      const call = (channel: string, ...args: any[]) => handlers[channel]({}, ...args);
+      return { call, handlers, dir, asked };
+    }
+
+    it("is only there when a reader is given", () => {
+      expect(setup().handlers["wallet:ethereum"]).toBeUndefined();
+      expect(setupWithEthereum().handlers["wallet:ethereum"]).toBeDefined();
+    });
+
+    it("reads the account of the wallet, locked or not, and says so when there is none", async () => {
+      const { call, dir, asked } = setupWithEthereum();
+      try {
+        expect(await call("wallet:ethereum")).toEqual({
+          ok: false,
+          error: { name: "WalletError", message: "There is no wallet yet." },
+        });
+        const imported = await call("wallet:import", { password: "correct horse", mnemonic: SEED });
+        const address = imported.result.ethAddress;
+        expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/);
+
+        // Still locked: the address is in the file.
+        const overview = await call("wallet:ethereum");
+        expect(overview).toEqual({ ok: true, result: { address, chainId: 1, balances: [], source: "node.example" } });
+        expect(asked).toEqual([address]);
+
+        // A wallet from before the account existed has to be unlocked once.
+        const file = path.join(dir, "wallet.json");
+        const old = JSON.parse(fs.readFileSync(file, "utf8"));
+        delete old.ethAddress;
+        fs.writeFileSync(file, JSON.stringify(old));
+        expect((await call("wallet:ethereum")).error.name).toBe("WalletLockedError");
+        await call("wallet:unlock", "correct horse");
+        expect((await call("wallet:ethereum")).result.address).toBe(address);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  });
 });

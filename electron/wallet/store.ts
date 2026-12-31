@@ -24,6 +24,7 @@ import {
 import { checkPhrase, cleanPhrase, generateMnemonic } from "../../extras/lbc/keys/mnemonic";
 import { getNetwork, type NetworkName } from "../../extras/lbc/networks";
 import { DEFAULT_KDF, openJson, sealJson, WrongPasswordError, type SealedBox } from "../../extras/lbc/vault";
+import { deriveEthereumAddress } from "./ethereumKey";
 import { findLbrynetWallet, lbrynetWalletFiles } from "./lbrynet";
 
 export { WrongPasswordError };
@@ -56,6 +57,11 @@ export interface WalletFile {
   createdAt: number;
   /** Account public key. Not secret, but it reveals the wallet's addresses to whoever has it. */
   xpub: string;
+  /**
+   * Address of the wallet's Ethereum account (see ./ethereumKey), which holds USDT, USDC and wLBC. Not secret.
+   * A wallet made before the app had one gets it the first time it is unlocked.
+   */
+  ethAddress?: string;
   secret: SealedBox;
 }
 
@@ -73,6 +79,8 @@ export interface WalletStatus {
   network?: NetworkName;
   scheme?: DerivationScheme;
   xpub?: string;
+  /** Address of the wallet's Ethereum account, once known. */
+  ethAddress?: string;
   /** Set when wallet.json exists but cannot be read; the file is left alone. */
   error?: string;
   /** When unlocked: the time (ms since the epoch) the wallet locks itself unless it is used first. */
@@ -209,6 +217,7 @@ export class WalletStore {
         network: wallet.network,
         scheme: wallet.scheme,
         xpub: wallet.xpub,
+        ...(wallet.ethAddress ? { ethAddress: wallet.ethAddress } : {}),
         ...(this.account && this.lockAt ? { autoLockAt: this.lockAt } : {}),
       };
     } catch (e) {
@@ -283,6 +292,7 @@ export class WalletStore {
       scheme: params.scheme,
       createdAt: this.now(),
       xpub: publicOnly(account, network).publicExtendedKey,
+      ethAddress: deriveEthereumAddress(mnemonic, params.scheme, passphrase),
       secret: await sealJson({ mnemonic, passphrase } as SecretPayload, params.password, SECRET_PURPOSE, this.kdfCost),
     };
     account.wipePrivateData();
@@ -303,6 +313,19 @@ export class WalletStore {
     return { account, secret };
   }
 
+  /**
+   * Writes the address of the Ethereum account into a wallet file that has none, which is one made before the
+   * app had such an account. An address that is there must be the one the phrase gives.
+   */
+  private rememberEthereumAddress(wallet: WalletFile, secret: SecretPayload) {
+    const address = deriveEthereumAddress(secret.mnemonic, wallet.scheme, secret.passphrase);
+    if (!wallet.ethAddress) {
+      this.write({ ...wallet, ethAddress: address });
+    } else if (wallet.ethAddress !== address) {
+      throw new WalletError("The wallet file is damaged: its Ethereum address does not match its keys.");
+    }
+  }
+
   private requireWallet(): WalletFile {
     const wallet = this.read();
     if (!wallet) throw new WalletError("There is no wallet yet.");
@@ -313,7 +336,13 @@ export class WalletStore {
   unlock(password: string): Promise<WalletStatus> {
     return this.run(async () => {
       const wallet = this.requireWallet();
-      const { account } = await this.open(wallet, password);
+      const { account, secret } = await this.open(wallet, password);
+      try {
+        this.rememberEthereumAddress(wallet, secret);
+      } catch (e) {
+        account.wipePrivateData();
+        throw e;
+      }
       this.account?.wipePrivateData();
       this.account = account;
       this.touch();

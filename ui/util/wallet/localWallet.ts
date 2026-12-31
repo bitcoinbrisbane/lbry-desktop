@@ -42,4 +42,6 @@ export const localWallet = (ipc: IpcInvoker) => ({
   reveal: (password: string) => walletCall(ipc, "wallet:reveal", password),
   changePassword: (oldPassword: string, newPassword: string) =>
     walletCall(ipc, "wallet:changePassword", oldPassword, newPassword),
+  // The wallet's Ethereum account: its address and what it holds (USDT, USDC, wLBC and ETH for fees).
+  ethereum: () => walletCall(ipc, "wallet:ethereum"),
 });

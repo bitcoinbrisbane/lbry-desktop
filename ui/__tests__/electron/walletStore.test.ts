@@ -381,4 +381,62 @@ describe("WalletStore: bringing in an existing lbrynet wallet", () => {
     const missing = path.join(sdkDir, "nowhere", "default_wallet");
     expect(storeWithSdk([missing, sdkFile]).findLbrynet()).toMatchObject({ found: true, name: "Second place" });
   });
+  describe("the Ethereum account", () => {
+    const ABANDON_ADDRESS = "0x9858EfFD232B4033E47d90003D41EC34EcaEda94";
+
+    it("has its address from the start, in the file and in the status, with nothing secret beside it", async () => {
+      const store = makeStore();
+      const status = await store.import({ password: PASSWORD, mnemonic: BIP39_PHRASE, scheme: "bip44" });
+      expect(status.ethAddress).toBe(ABANDON_ADDRESS);
+      expect(JSON.parse(fs.readFileSync(walletFile(), "utf8")).ethAddress).toBe(ABANDON_ADDRESS);
+      // A locked wallet still says where its USDT and USDC are.
+      expect(makeStore().status()).toMatchObject({ locked: true, ethAddress: ABANDON_ADDRESS });
+      expectNoPlainTextPhrase(fs.readFileSync(walletFile(), "utf8"), BIP39_PHRASE);
+    });
+
+    it("gives a new wallet and a LBRY phrase one too", async () => {
+      const created = await makeStore().create({ password: PASSWORD });
+      expect(created.ethAddress).toMatch(/^0x[0-9a-fA-F]{40}$/);
+      fs.rmSync(walletFile());
+      const imported = await makeStore().import({ password: PASSWORD, mnemonic: LBRY_SEED });
+      expect(imported.ethAddress).toMatch(/^0x[0-9a-fA-F]{40}$/);
+      expect(imported.ethAddress).not.toBe(created.ethAddress);
+    });
+
+    it("adds the address to a wallet made before there was one, the first time it is unlocked", async () => {
+      await makeStore().import({ password: PASSWORD, mnemonic: BIP39_PHRASE, scheme: "bip44" });
+      const old = JSON.parse(fs.readFileSync(walletFile(), "utf8"));
+      delete old.ethAddress;
+      fs.writeFileSync(walletFile(), JSON.stringify(old));
+
+      const store = makeStore();
+      expect(store.status().ethAddress).toBeUndefined();
+      await expect(store.unlock("not the password")).rejects.toBeInstanceOf(WrongPasswordError);
+      expect(JSON.parse(fs.readFileSync(walletFile(), "utf8")).ethAddress).toBeUndefined();
+
+      expect((await store.unlock(PASSWORD)).ethAddress).toBe(ABANDON_ADDRESS);
+      const after = JSON.parse(fs.readFileSync(walletFile(), "utf8"));
+      expect(after.ethAddress).toBe(ABANDON_ADDRESS);
+      // Nothing else in the file changed.
+      expect({ ...after, ethAddress: undefined }).toEqual({ ...old, ethAddress: undefined });
+    });
+
+    it("does not unlock a file whose address is not the one its phrase gives", async () => {
+      await makeStore().import({ password: PASSWORD, mnemonic: BIP39_PHRASE, scheme: "bip44" });
+      const tampered = JSON.parse(fs.readFileSync(walletFile(), "utf8"));
+      tampered.ethAddress = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
+      fs.writeFileSync(walletFile(), JSON.stringify(tampered));
+      const store = makeStore();
+      await expect(store.unlock(PASSWORD)).rejects.toThrow(/Ethereum address does not match/);
+      expect(store.status().locked).toBe(true);
+    });
+
+    it("keeps the address when the password changes", async () => {
+      const store = makeStore();
+      await store.import({ password: PASSWORD, mnemonic: BIP39_PHRASE, scheme: "bip44" });
+      await store.changePassword(PASSWORD, "another long password");
+      expect(store.status().ethAddress).toBe(ABANDON_ADDRESS);
+      expect((await store.unlock("another long password")).ethAddress).toBe(ABANDON_ADDRESS);
+    });
+  });
 });
