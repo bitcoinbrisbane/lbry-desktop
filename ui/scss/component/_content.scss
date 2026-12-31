@@ -43,7 +43,7 @@
       max-width: calc(var(--floating-viewer-width) - (var(--spacing-xs) * 3) - 42px);
     }
     .content__floating-close {
-      visibility: visible;
+      opacity: 1;
       z-index: 9999;
     }
   }
@@ -120,13 +120,18 @@
 }
 
 .content__floating-close {
-  visibility: hidden;
+  // Not 'visibility: hidden', which would keep the keyboard from reaching it.
+  opacity: 0;
   position: absolute;
   top: 8px;
   right: 8px;
   width: 42px;
   height: 42px;
   padding: 10px;
+
+  &:focus-visible {
+    opacity: 1;
+  }
 
   .icon {
     width: 24px;
