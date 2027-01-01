@@ -84,7 +84,8 @@ export const selectTotalDownloadProgress = createSelector(selectDownloadingFileI
   const progress: unknown = [];
 
   fileInfos.forEach((fileInfo) => {
-    progress.push((fileInfo.written_bytes / fileInfo.total_bytes) * 100);
+    // A download that has just started has no total yet; it counts as nothing written, not as NaN.
+    progress.push(fileInfo.total_bytes ? (fileInfo.written_bytes / fileInfo.total_bytes) * 100 : 0);
   });
 
   const totalProgress = progress.reduce((a, b) => a + b, 0);
@@ -140,12 +141,18 @@ export const selectDownloadUrlsCount = createSelector(selectDownloadedUris, (uri
 
 function filterFileInfos(fileInfos: unknown, query: unknown) {
   if (query) {
-    const queryMatchRegExp = new RegExp(query, "i");
+    // The query is what the user typed. Text that is not a valid pattern, such as "(", is matched as plain text.
+    let queryMatchRegExp;
+    try {
+      queryMatchRegExp = new RegExp(query, "i");
+    } catch (e) {
+      queryMatchRegExp = new RegExp(String(query).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    }
     return fileInfos.filter((fileInfo) => {
       const { metadata } = fileInfo;
 
       return (
-        (metadata.title && metadata.title.match(queryMatchRegExp)) ||
+        (metadata && metadata.title && metadata.title.match(queryMatchRegExp)) ||
         (fileInfo.channel_name && fileInfo.channel_name.match(queryMatchRegExp)) ||
         (fileInfo.claim_name && fileInfo.claim_name.match(queryMatchRegExp))
       );
@@ -165,7 +172,8 @@ export const makeSelectSearchDownloadUrlsForPage = (query: unknown, page = 1) =>
     const start = (Number(page) - 1) * Number(PAGE_SIZE);
     const end = Number(page) * Number(PAGE_SIZE);
     // Recently downloaded elements first.
-    const sortedMatchedFileInfos = matchingFileInfos.sort((a, b) => {
+    // A copy: with no query this is the list selectFileInfosDownloaded keeps and hands to other selectors.
+    const sortedMatchedFileInfos = matchingFileInfos.slice().sort((a, b) => {
       return b.added_on - a.added_on;
     });
 

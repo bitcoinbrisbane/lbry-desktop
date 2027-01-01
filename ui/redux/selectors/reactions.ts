@@ -5,6 +5,10 @@ import { makeSelectClaimForUri } from "redux/selectors/claims";
 
 const selectState = (state: unknown) => state.reactions || {};
 
+// The answer can leave a claim out of either map, for instance when it has no reactions yet.
+const countFor = (byClaimId: unknown, claimId: string, type: string) =>
+  (byClaimId[claimId] && byClaimId[claimId][type]) || 0;
+
 export const selectReactionsById = createSelector(selectState, (state) => state.reactionsById);
 
 export const selectFetchingReactions = createSelector(selectState, (state) => state.fetchingReactions);
@@ -21,7 +25,7 @@ export const makeSelectMyReactionForUri = (uri: unknown) =>
     }
     const claimId = claim.claim_id;
 
-    const myReactions = reactions.my_reactions ? reactions.my_reactions[claimId] : {};
+    const myReactions = (reactions.my_reactions && reactions.my_reactions[claimId]) || {};
     if (myReactions[REACTION_TYPES.LIKE]) {
       return REACTION_TYPES.LIKE;
     } else if (myReactions[REACTION_TYPES.DISLIKE]) {
@@ -41,13 +45,10 @@ export const makeSelectLikeCountForUri = (uri: unknown) =>
 
     let count = 0;
     if (reactions.others_reactions) {
-      const likeCount = reactions.others_reactions[claimId][REACTION_TYPES.LIKE] || 0;
-
-      count += likeCount;
+      count += countFor(reactions.others_reactions, claimId, REACTION_TYPES.LIKE);
     }
     if (reactions.my_reactions) {
-      const likeCount = reactions.my_reactions[claimId][REACTION_TYPES.LIKE] || 0;
-      count += likeCount;
+      count += countFor(reactions.my_reactions, claimId, REACTION_TYPES.LIKE);
     }
 
     return count;
@@ -62,12 +63,10 @@ export const makeSelectDislikeCountForUri = (uri: unknown) =>
 
     let count = 0;
     if (reactions.others_reactions) {
-      const dislikeCount = reactions.others_reactions[claimId][REACTION_TYPES.DISLIKE] || 0;
-      count += dislikeCount;
+      count += countFor(reactions.others_reactions, claimId, REACTION_TYPES.DISLIKE);
     }
     if (reactions.my_reactions) {
-      const dislikeCount = reactions.my_reactions[claimId][REACTION_TYPES.DISLIKE] || 0;
-      count += dislikeCount;
+      count += countFor(reactions.my_reactions, claimId, REACTION_TYPES.DISLIKE);
     }
 
     return count;
