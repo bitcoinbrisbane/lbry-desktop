@@ -87,6 +87,10 @@ export const makeSelectContentWatchedPercentageForUri = (uri: string) =>
       return 100;
     }
     const duration = media.duration;
+    // A claim published without a duration has nothing to measure against.
+    if (!duration || !watched) {
+      return 0;
+    }
     return (watched / duration) * 100;
   });
 

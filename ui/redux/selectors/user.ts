@@ -95,7 +95,7 @@ export const selectUserInvitees = createSelector(selectState, (state) => state.i
 
 export const selectUserInviteStatusFailed = createSelector(
   selectUserInvitesRemaining,
-  () => selectUserInvitesRemaining === null
+  (invitesRemaining) => invitesRemaining === null
 );
 
 export const selectUserInviteNewIsPending = createSelector(selectState, (state) => state.inviteNewIsPending);

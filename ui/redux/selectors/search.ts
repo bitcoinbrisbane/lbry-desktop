@@ -42,16 +42,17 @@ export const makeSelectSearchUrisForQuery = (query: string): ((state: State) => 
   createSelector(selectSearchResultByQuery, (byQuery) => {
     if (!query) return;
     // replace statement below is kind of ugly, and repeated in doSearch action
-    query = query.replace(/^lbry:\/\//i, "").replace(/\//, " ");
-    const normalizedQuery = createNormalizedSearchKey(query);
+    // Kept in its own variable: writing it back to `query` replaced one more "/" each time the selector ran again.
+    const cleanedQuery = query.replace(/^lbry:\/\//i, "").replace(/\//, " ");
+    const normalizedQuery = createNormalizedSearchKey(cleanedQuery);
     return byQuery[normalizedQuery] && byQuery[normalizedQuery]["uris"];
   });
 
 export const makeSelectHasReachedMaxResultsLength = (query: string): ((state: State) => boolean) =>
   createSelector(selectHasReachedMaxResultsLength, (hasReachedMaxResultsLength) => {
     if (query) {
-      query = query.replace(/^lbry:\/\//i, "").replace(/\//, " ");
-      const normalizedQuery = createNormalizedSearchKey(query);
+      const cleanedQuery = query.replace(/^lbry:\/\//i, "").replace(/\//, " ");
+      const normalizedQuery = createNormalizedSearchKey(cleanedQuery);
       return hasReachedMaxResultsLength[normalizedQuery];
     }
     return hasReachedMaxResultsLength[query];
@@ -75,7 +76,7 @@ export const selectRecommendedContentForUri = createCachedSelector(
     // always grab the claimId - this value won't change for filtering
     const currentClaimId = claim.claim_id;
 
-    const { title } = claim.value;
+    const { title } = claim.value || ({} as any);
 
     if (!title) return;
 
@@ -227,7 +228,8 @@ export const makeSelectWinningUriForQuery = (query: string) => {
           ? claim1.repost_url || claim1.canonical_url
           : claim2.canonical_url;
       if (pendingAmount && pendingAmount > effectiveAmount1 && pendingAmount > effectiveAmount2) {
-        return pendingAmount.permanent_url;
+        // The pending claim outbids both, so it is the one that will win.
+        return pendingClaim.permanent_url;
       } else {
         return returnBeforePending;
       }
