@@ -6,17 +6,15 @@ import Lbry from "lbry";
 import { daemonCredentials, daemonEnvironment } from "./daemonAuth";
 
 export default class Daemon {
-  static lbrynetPath =
+  // The Go daemon (LBRYFoundation/lbry-daemon), built into static/daemon by build/buildDaemon.js.
+  // LBRY_DAEMON names another binary to start in its place.
+  static daemonPath =
     process.env.LBRY_DAEMON ||
-    (process.env.NODE_ENV === "production"
-      ? path.join(process.resourcesPath, "static/daemon", "lbrynet")
-      : path.join(__static, "daemon/lbrynet"));
-
-  static headersPath =
-    process.env.LBRY_DAEMON ||
-    (process.env.NODE_ENV === "production"
-      ? path.join(process.resourcesPath, "static/daemon", "headers")
-      : path.join(__static, "daemon/headers"));
+    path.join(
+      process.env.NODE_ENV === "production" ? path.join(process.resourcesPath, "static") : __static,
+      "daemon",
+      process.platform === "win32" ? "lbry-daemon.exe" : "lbry-daemon"
+    );
 
   subprocess;
   handlers;
@@ -26,13 +24,10 @@ export default class Daemon {
   }
 
   launch() {
-    const flags = ["start"];
-
-    if (fs.existsSync(Daemon.headersPath)) {
-      flags.push(`--initial-headers=${Daemon.headersPath}`);
+    if (!fs.existsSync(Daemon.daemonPath)) {
+      console.error(`Daemon error: there is no daemon at ${Daemon.daemonPath}. Build it with "yarn build:daemon".`);
     }
-
-    this.subprocess = spawn(Daemon.lbrynetPath, flags, { env: daemonEnvironment(daemonCredentials()) });
+    this.subprocess = spawn(Daemon.daemonPath, ["start"], { env: daemonEnvironment(daemonCredentials()) });
     this.subprocess.stdout.on("data", (data) => console.log(`Daemon: ${data}`));
     this.subprocess.stderr.on("data", (data) => console.error(`Daemon: ${data}`));
     this.subprocess.on("exit", () => this.fire("exit"));

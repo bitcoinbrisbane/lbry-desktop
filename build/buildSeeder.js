@@ -1,12 +1,12 @@
 // TEMPORARY: goes with sidecar/seeder, see https://github.com/bitcoinbrisbane/lbry-desktop/issues/814.
 //
-// Builds the seeder sidecar into static/daemon/, next to lbrynet and headers, which the packaging already copies to
+// Builds the seeder sidecar into static/daemon/, next to the daemon, which the packaging already copies to
 // resources/static/daemon/ (where electron/seeder/process.ts looks for it).
 //
 //   node build/buildSeeder.js            build it, or say it was skipped when Go is not installed
 //   node build/buildSeeder.js --require  fail when it cannot be built (CI, so a release never lacks it)
 //
-// TARGET=mac|windows|linux builds for another platform, as for build/downloadDaemon.js.
+// TARGET=mac|windows|linux builds for another platform, as for build/buildDaemon.js.
 
 const path = require('path');
 const fs = require('fs');

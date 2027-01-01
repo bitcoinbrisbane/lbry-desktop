@@ -121,8 +121,10 @@ Yarn version this repo pins.
 
 1. Clone this repository: `git clone https://github.com/bitcoinbrisbane/lbry-desktop`
 2. `cd lbry-desktop`
-3. Install the dependencies: `yarn`. This also downloads the LBRY daemon into `static/daemon`.
-4. Run the app: `yarn dev`
+3. Get the daemon's source next to it, and [Go](https://go.dev/dl/) to build it:
+   `git clone https://github.com/LBRYFoundation/lbry-daemon ../lbry-daemon`
+4. Install the dependencies: `yarn`. This also builds the daemon into `static/daemon`.
+5. Run the app: `yarn dev`
 
 `yarn build` builds the production app into `dist/` with [electron-builder](https://www.electron.build/).
 
