@@ -344,7 +344,8 @@ reducers[ACTIONS.FETCH_CHANNEL_LIST_COMPLETED] = (state: State, action: any): St
     myChannelClaims = new Set(state.myChannelClaims);
     claims.forEach((claim) => {
       const { meta } = claim;
-      const { claims_in_channel: claimsInChannel } = meta;
+      // Not every daemon sends meta with a channel.
+      const { claims_in_channel: claimsInChannel } = meta || ({} as ChannelClaim["meta"]);
       const { canonical_url: canonicalUrl, permanent_url: permanentUrl, claim_id: claimId, confirmations } = claim;
 
       byUri[canonicalUrl] = claimId;
@@ -754,10 +755,10 @@ reducers[ACTIONS.COLLECTION_PUBLISH_UPDATE_FAILED] = (state: State, action: any)
 };
 
 reducers[ACTIONS.IMPORT_CHANNEL_STARTED] = (state: State): State =>
-  Object.assign({}, state, { pendingChannelImports: true });
+  Object.assign({}, state, { pendingChannelImport: true });
 
 reducers[ACTIONS.IMPORT_CHANNEL_COMPLETED] = (state: State): State =>
-  Object.assign({}, state, { pendingChannelImports: false });
+  Object.assign({}, state, { pendingChannelImport: false });
 
 reducers[ACTIONS.CLAIM_SEARCH_STARTED] = (state: State, action: any): State => {
   const fetchingClaimSearchByQuery = Object.assign({}, state.fetchingClaimSearchByQuery);
@@ -863,7 +864,8 @@ reducers[ACTIONS.CLEAR_REPOST_ERROR] = (state: State): State => {
 reducers[ACTIONS.ADD_FILES_REFLECTING] = (state: State, action: unknown): State => {
   // @ts-expect-error - TS2339 - Property 'data' does not exist on type 'unknown'.
   const pendingClaim = action.data;
-  const { reflectingById } = state;
+  // A copy: adding to the stored object would change the previous state, and the default state with it.
+  const reflectingById = { ...state.reflectingById };
   const claimId = pendingClaim && pendingClaim.claim_id;
 
   reflectingById[claimId] = { fileListItem: pendingClaim, progress: 0, stalled: false };
@@ -968,9 +970,10 @@ reducers[ACTIONS.PURCHASE_URI_COMPLETED] = (state: State, action: any): State =>
   const myPurchases = state.myPurchases ? state.myPurchases.slice() : [];
 
   const claimId = byUri[uri];
-  if (claimId) {
-    const claim = byId[claimId];
-    claim.purchase_receipt = purchaseReceipt;
+  // The uri may point at a claim that is no longer held. The claim is replaced, not written to: it belongs to
+  // the previous state as well.
+  if (claimId && byId[claimId]) {
+    byId[claimId] = { ...byId[claimId], purchase_receipt: purchaseReceipt };
   }
 
   myPurchases.push(uri);
