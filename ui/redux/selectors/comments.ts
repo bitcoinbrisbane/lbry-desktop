@@ -83,16 +83,18 @@ export const selectPinnedCommentsForUri = createCachedSelector(
 
 export const selectModerationBlockList = createSelector(
   (state) => selectState(state).moderationBlockList,
-  (moderationBlockList) => {
-    // @ts-expect-error - TS2339 (ts-migration)
-    return moderationBlockList ? moderationBlockList.reverse() : [];
-  }
+  // A copy is reversed: reverse() on the stored list turned the store's own list round, and again on each run.
+  (moderationBlockList: Array<string> | null | undefined) =>
+    moderationBlockList ? moderationBlockList.slice().reverse() : []
 );
-export const selectAdminBlockList = createSelector(selectState, (state) =>
-  state.adminBlockList ? state.adminBlockList.reverse() : []
+export const selectAdminBlockList = createSelector(
+  (state) => selectState(state).adminBlockList,
+  (adminBlockList: Array<string> | null | undefined) => (adminBlockList ? adminBlockList.slice().reverse() : [])
 );
-export const selectModeratorBlockList = createSelector(selectState, (state) =>
-  state.moderatorBlockList ? state.moderatorBlockList.reverse() : []
+export const selectModeratorBlockList = createSelector(
+  (state) => selectState(state).moderatorBlockList,
+  (moderatorBlockList: Array<string> | null | undefined) =>
+    moderatorBlockList ? moderatorBlockList.slice().reverse() : []
 );
 
 export const selectPersonalTimeoutMap = (state: State) => selectState(state).personalTimeoutMap;
@@ -128,9 +130,9 @@ export const selectCommentsByClaimId = createSelector(selectState, selectComment
 
   // replace every comment_id in the list with the actual comment object
   Object.keys(byClaimId).forEach((claimId: string) => {
-    const commentIds = byClaimId[claimId];
+    const commentIds = byClaimId[claimId] || [];
 
-    comments[claimId] = Array(commentIds === null ? 0 : commentIds.length);
+    comments[claimId] = Array(commentIds.length);
     for (let i = 0; i < commentIds.length; i++) {
       comments[claimId][i] = byId[commentIds[i]];
     }
@@ -151,9 +153,9 @@ export const selectTopLevelCommentsByClaimId = createSelector(
 
     // replace every comment_id in the list with the actual comment object
     Object.keys(byClaimId).forEach((claimId) => {
-      const commentIds = byClaimId[claimId];
+      const commentIds = byClaimId[claimId] || [];
 
-      comments[claimId] = Array(commentIds === null ? 0 : commentIds.length);
+      comments[claimId] = Array(commentIds.length);
       for (let i = 0; i < commentIds.length; i++) {
         comments[claimId][i] = byId[commentIds[i]];
       }
@@ -172,9 +174,9 @@ export const selectRepliesByParentId = createSelector(selectState, selectComment
 
   // replace every comment_id in the list with the actual comment object
   Object.keys(byParentId).forEach((id) => {
-    const commentIds = byParentId[id];
+    const commentIds = byParentId[id] || [];
 
-    comments[id] = Array(commentIds === null ? 0 : commentIds.length);
+    comments[id] = Array(commentIds.length);
     for (let i = 0; i < commentIds.length; i++) {
       comments[id][i] = byId[commentIds[i]];
     }
@@ -319,8 +321,8 @@ const filterComments = (comments: Array<LbryComment>, claimId: string | null | u
           if ((myClaimIds && myClaimIds.size > 0) || (myChannelClaimIds && myChannelClaimIds.length > 0)) {
             const claimIsMine =
               channelClaim.is_my_output ||
-              myChannelClaimIds.includes(channelClaim.claim_id) ||
-              myClaimIds.includes(channelClaim.claim_id);
+              (myChannelClaimIds && myChannelClaimIds.includes(channelClaim.claim_id)) ||
+              (myClaimIds && myClaimIds.includes(channelClaim.claim_id));
             // TODO: I believe 'myClaimIds' does not include channels, so it seems wasteful to include it here?   ^
             if (claimIsMine) {
               return true;

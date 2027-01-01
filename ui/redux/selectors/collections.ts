@@ -38,7 +38,7 @@ export const makeSelectCollectionIsMine = (id: string) =>
     selectMyUnpublishedCollections,
     selectBuiltinCollections,
     (publicIds, privateIds, builtinIds) => {
-      return Boolean(publicIds.includes(id) || privateIds[id] || builtinIds[id]);
+      return Boolean((publicIds && publicIds.includes(id)) || privateIds[id] || builtinIds[id]);
     }
   );
 
@@ -53,6 +53,7 @@ export const selectMyPublishedCollections = createSelector(
       Object.entries(pending).concat(
         Object.entries(resolved).filter(
           ([key, val]: [any, any]) =>
+            myIds &&
             myIds.includes(key) &&
             // $FlowFixMe
             !pending[key]
@@ -120,7 +121,7 @@ export const makeSelectClaimUrlInCollection = (url: string) =>
       const itemsInCollections: unknown = [];
       collections.map((list) => {
         Object.entries(list).forEach(([key, value]: [any, any]) => {
-          value.items.map((item) => {
+          (value.items || []).map((item) => {
             // @ts-expect-error - TS2339 - Property 'push' does not exist on type 'unknown'.
             itemsInCollections.push(item);
           });
@@ -164,7 +165,6 @@ export const makeSelectIndexForUrlInCollection = (url: string, id: string, ignor
         // @ts-expect-error - TS2339 (ts-migration)
         const index = listUrls && listUrls.findIndex((u) => u === claim.permanent_url);
         if (index > -1) return index;
-        return claim;
       }
       return null;
     }
@@ -182,14 +182,13 @@ export const makeSelectPreviousUrlForCollectionAndUrl = (id: string, url: string
       // @ts-expect-error - TS2339 (ts-migration)
       const shuffleUrls = shuffleState && shuffleState.collectionId === id && shuffleState.newUrls;
 
-      // @ts-expect-error - TS2365 (ts-migration)
-      if (index > -1) {
+      // A url that is not in the list has a null index, and null > -1 is true: it was treated as the first item.
+      if (typeof index === "number" && index > -1) {
         const listUrls = shuffleUrls || urls;
         let nextUrl;
         if (index === 0 && loopList) {
           nextUrl = listUrls[listUrls.length - 1];
         } else {
-          // @ts-expect-error - TS2362 (ts-migration)
           nextUrl = listUrls[index - 1];
         }
         return nextUrl || null;
@@ -211,11 +210,10 @@ export const makeSelectNextUrlForCollectionAndUrl = (id: string, url: string) =>
       // @ts-expect-error - TS2339 (ts-migration)
       const shuffleUrls = shuffleState && shuffleState.collectionId === id && shuffleState.newUrls;
 
-      // @ts-expect-error - TS2365 (ts-migration)
-      if (index > -1) {
+      // A url that is not in the list has a null index, and null > -1 is true: it was treated as the first item.
+      if (typeof index === "number" && index > -1) {
         const listUrls = shuffleUrls || urls;
         // We'll get the next playable url
-        // @ts-expect-error - TS2365 (ts-migration)
         let remainingUrls = listUrls.slice(index + 1);
         if (!remainingUrls.length && loopList) {
           remainingUrls = listUrls.slice(0);
@@ -234,11 +232,14 @@ export const makeSelectPrevPlayableUrlFromCollectionAndUrl = (collectionId: stri
     (state) => {
       let prevUrl = url;
       let prevPlayableClaim;
+      // With loop on and nothing playable in the list, the walk would go round for ever. Stop at a url seen before.
+      const seen = new Set<string>();
       do {
         prevUrl = makeSelectPreviousUrlForCollectionAndUrl(collectionId, prevUrl)(state);
-        // @ts-expect-error - TS2345 (ts-migration)
-        prevPlayableClaim = makeSelectClaimForUri(prevUrl)(state);
-      } while (prevUrl && !isClaimPlayable(prevPlayableClaim));
+        if (!prevUrl || seen.has(prevUrl)) return null;
+        seen.add(prevUrl);
+        prevPlayableClaim = makeSelectClaimForUri(prevUrl)(state as any);
+      } while (!isClaimPlayable(prevPlayableClaim));
       return prevUrl;
     }
   );
@@ -249,11 +250,13 @@ export const makeSelectNextPlayableUrlFromCollectionAndUrl = (collectionId: stri
     (state) => {
       let nextUrl = url;
       let nextPlayableClaim;
+      const seen = new Set<string>();
       do {
         nextUrl = makeSelectNextUrlForCollectionAndUrl(collectionId, nextUrl)(state);
-        // @ts-expect-error - TS2345 (ts-migration)
-        nextPlayableClaim = makeSelectClaimForUri(nextUrl)(state);
-      } while (nextUrl && !isClaimPlayable(nextPlayableClaim));
+        if (!nextUrl || seen.has(nextUrl)) return null;
+        seen.add(nextUrl);
+        nextPlayableClaim = makeSelectClaimForUri(nextUrl)(state as any);
+      } while (!isClaimPlayable(nextPlayableClaim));
       return nextUrl;
     }
   );
