@@ -5,7 +5,7 @@ const { seederBuildPlan } = require("../../../build/buildSeeder.js");
 const ROOT = path.join("/repo");
 
 describe("seederBuildPlan", () => {
-  it("builds into static/daemon, next to lbrynet, from the sidecar module", () => {
+  it("builds into static/daemon, next to the daemon, from the sidecar module", () => {
     const plan = seederBuildPlan({}, "linux", "x64", ROOT);
     expect(plan.output).toBe(path.join(ROOT, "static", "daemon", "seeder"));
     expect(plan.cwd).toBe(path.join(ROOT, "sidecar", "seeder"));
@@ -28,7 +28,7 @@ describe("seederBuildPlan", () => {
     expect(plan.env.GOOS).toBe("windows");
   });
 
-  it("builds for another platform with TARGET, as downloadDaemon does", () => {
+  it("builds for another platform with TARGET, as buildDaemon does", () => {
     const plan = seederBuildPlan({ TARGET: "mac" }, "linux", "x64", ROOT);
     expect(plan.env.GOOS).toBe("darwin");
     expect(seederBuildPlan({ TARGET: "windows" }, "linux", "x64", ROOT).output).toMatch(/seeder\.exe$/);

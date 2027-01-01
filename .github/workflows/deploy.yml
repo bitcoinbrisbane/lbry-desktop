@@ -63,7 +63,7 @@ jobs:
 
   # Launch the packaged app and check the renderer comes up (#668). #665 shipped a blank window that
   # passed lint, typecheck, tests and the build matrix, because nothing ran the result. This uses a stub
-  # daemon (LBRY_DAEMON), so it needs neither lbrynet nor the network.
+  # daemon (LBRY_DAEMON), so it needs neither the real daemon nor the network.
   smoke:
     needs: ['lint']
     name: smoke (launch app)
@@ -77,10 +77,17 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: sidecar/seeder/go.mod
+      # The daemon is built from source with the app, as in the build job below (keep the commit the same).
+      - uses: actions/checkout@v5
+        with:
+          repository: LBRYFoundation/lbry-daemon
+          ref: 0718ce2176ed325f3a4795b86e4947c5fbc45702
+          path: lbry-daemon-src
       - run: corepack enable
       - run: yarn --network-timeout 600000
       - name: Build the unpacked app
         run: |
+          node build/buildDaemon.js --require
           node build/buildSeeder.js --require
           yarn compile
           yarn electron-builder build --linux dir -c.compression=store --publish never
@@ -97,8 +104,11 @@ jobs:
           DEFAULT_LANGUAGE: en
           KNOWN_APP_DOMAINS: lbry.tv,lbry.lat,odysee.com
           CHANNEL_STAKED_LEVEL_VIDEO_COMMENTS: 0
-      - name: Check the seeder is in the package
-        run: test -x dist/electron/linux-unpacked/resources/static/daemon/seeder
+          LBRY_DAEMON_SRC: lbry-daemon-src
+      - name: Check the daemon and the seeder are in the package
+        run: |
+          test -x dist/electron/linux-unpacked/resources/static/daemon/lbry-daemon
+          test -x dist/electron/linux-unpacked/resources/static/daemon/seeder
       # ubuntu-latest restricts unprivileged user namespaces, so the Chromium sandbox needs the
       # setuid helper. Doing this (instead of --no-sandbox) keeps the run like production.
       - name: Set up the Chromium sandbox
@@ -147,11 +157,14 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: sidecar/seeder/go.mod
-      - name: Download blockchain headers
-        run: |
-          mkdir -p ./static/daemon
-          curl -o ./static/daemon/headers https://headers.lbry.io/blockchain_headers_latest
-          ls ./static/daemon
+      # The daemon is built from source with the app (build/buildDaemon.js): it has no releases to download.
+      # The commit is pinned, so a release is built from a known daemon. Move it on when the daemon gains
+      # what the app needs.
+      - uses: actions/checkout@v5
+        with:
+          repository: LBRYFoundation/lbry-daemon
+          ref: 0718ce2176ed325f3a4795b86e4947c5fbc45702
+          path: lbry-daemon-src
 
       # Same as `yarn build`, but publishing only from tag builds. With no --publish,
       # electron-builder falls back to onTagOrDraft on CI, which also uploads from
@@ -163,10 +176,12 @@ jobs:
         run: |
           yarn dlx cross-env
           yarn --network-timeout 600000
+          node build/buildDaemon.js --require
           node build/buildSeeder.js --require
           yarn compile
           yarn electron-builder build --publish onTag
         env:
+          LBRY_DAEMON_SRC: lbry-daemon-src
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NOTARIZATION_USERNAME: ${{ secrets.NOTARIZATION_USERNAME }}
           NOTARIZATION_PASSWORD: ${{ secrets.NOTARIZATION_PASSWORD }}
