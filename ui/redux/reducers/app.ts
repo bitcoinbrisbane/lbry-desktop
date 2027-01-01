@@ -141,7 +141,8 @@ reducers[ACTIONS.DAEMON_VERSION_MISMATCH] = (state: unknown) =>
 reducers[ACTIONS.UPGRADE_CANCELLED] = (state: unknown) =>
   Object.assign({}, state, {
     downloadProgress: null,
-    upgradeDownloadComplete: false,
+    // The key UPGRADE_DOWNLOAD_COMPLETED sets and selectDownloadComplete reads.
+    upgradeDownloadCompleted: false,
     modal: null,
   });
 
