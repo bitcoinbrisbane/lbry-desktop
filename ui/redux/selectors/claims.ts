@@ -16,7 +16,8 @@ export const selectById = (state: State) => selectState(state).byId || {};
 export const selectPendingClaimsById = (state: State) => selectState(state).pendingById || {};
 
 export const selectClaimsById = createSelector(selectById, selectPendingClaimsById, (byId, pendingById) => {
-  return Object.assign(byId, pendingById); // do I need merged to keep metadata?
+  // A new object: Object.assign(byId, ...) wrote the pending claims into the store's own byId.
+  return { ...byId, ...pendingById };
 });
 
 export const selectClaimIdsByUri = (state: State) => selectState(state).claimsByUri || {};
@@ -62,7 +63,7 @@ export const selectClaimWithId = (state: State, claimId: string) => {
 
 export const selectAllClaimsByChannel = createSelector(selectState, (state) => state.paginatedClaimsByChannel || {});
 
-export const selectPendingIds = createSelector(selectState, (state) => Object.keys(state.pendingById) || []);
+export const selectPendingIds = createSelector(selectPendingClaimsById, (pendingById) => Object.keys(pendingById));
 
 export const selectPendingClaims = createSelector(selectPendingClaimsById, (pendingById) => Object.values(pendingById));
 
@@ -94,7 +95,7 @@ export const makeSelectBlacklistedDueToDMCA = (claimUri: string) =>
   });
 
 export const makeSelectClaimErrorCensor = (claimUri: string) =>
-  createSelector(selectState, (state) => state.blacklistedByUri[claimUri]);
+  createSelector(selectState, (state) => (state.blacklistedByUri || {})[claimUri]);
 
 export const makeSelectIsBlacklisted = (claimUri: string) =>
   createSelector(
@@ -333,7 +334,8 @@ export const makeSelectMyPurchasesForPage = (query?: string | null, page: number
         return Array.from(new Set(myPurchases));
       }
 
-      const fileInfos = myPurchases.map((uri) => claimsByUri[uri]);
+      // A purchase whose claim was abandoned has no claim to search in.
+      const fileInfos = myPurchases.map((uri) => claimsByUri[uri]).filter(Boolean);
       const matchingFileInfos = filterClaims(fileInfos, query);
       const start = (Number(page) - 1) * Number(CLAIM.PAGE_SIZE);
       const end = Number(page) * Number(CLAIM.PAGE_SIZE);
@@ -447,7 +449,7 @@ export const selectThumbnailForUri = createCachedSelector(selectClaimForUri, (cl
 
 export const makeSelectCoverForUri = (uri: string) =>
   createSelector(makeSelectClaimForUri(uri), (claim) => {
-    if (claim && claim.value.cover) {
+    if (claim && claim.value && claim.value.cover) {
       const cover = claim && claim.value && claim.value.cover;
       return cover && cover.url ? cover.url.trim().replace(/^http:\/\//i, "https://") : undefined;
     } else {
@@ -458,7 +460,7 @@ export const makeSelectCoverForUri = (uri: string) =>
 
 export const makeSelectAvatarForUri = (uri: string) =>
   createSelector(makeSelectClaimForUri(uri), (claim) => {
-    if (claim && claim.value.cover) {
+    if (claim && claim.value && claim.value.cover) {
       const avatar = claim && claim.value && claim.value.thumbnail && claim.value.thumbnail;
       return avatar && avatar.url ? avatar.url.trim().replace(/^http:\/\//i, "https://") : undefined;
     } else {
@@ -480,13 +482,8 @@ export const selectAllMyClaims = createSelector(selectState, (state) => state.al
 
 export const selectIsFetchingAllMyClaims = createSelector(selectState, (state) => state.isFetchingAllClaimListMine);
 
-export const selectMyClaimsPageNumber = createSelector(
-  selectState,
-  (state) => (state.claimListMinePage && state.claimListMinePage.items) || [],
-
-  // @ts-expect-error - TS2339 (ts-migration)
-  (state) => (state.txoPage && state.txoPage.page) || 1
-);
+// This read a txoPage field off a list and so was always 1. The reducer keeps the page in myClaimsPageNumber.
+export const selectMyClaimsPageNumber = (state: State) => selectState(state).myClaimsPageNumber || 1;
 
 export const selectMyClaimsPageItemCount = (state: State) => selectState(state).myClaimsPageTotalResults || 1;
 export const selectFetchingMyClaimsPageError = (state: State) => selectState(state).fetchingClaimListMinePageError;
@@ -516,7 +513,9 @@ export const selectMyClaimsWithoutChannels = createSelector(selectMyClaims, (myC
 );
 
 export const selectMyClaimUrisWithoutChannels = createSelector(selectMyClaimsWithoutChannels, (myClaims) => {
+  // A copy: sorting in place reordered the list selectMyClaimsWithoutChannels keeps for its other readers.
   return myClaims
+    .slice()
     .sort((a, b) => {
       if (a.height < 1) {
         return -1;
@@ -628,7 +627,7 @@ export const makeSelectTotalItemsForChannel = (uri: string) =>
 export const makeSelectTotalPagesForChannel = (uri: string, pageSize: number = 10) =>
   createSelector(
     selectChannelClaimCounts,
-    (byUri) => byUri && byUri[uri] && Math.ceil(byUri[normalizeURI(uri)] / pageSize)
+    (byUri) => byUri && byUri[normalizeURI(uri)] && Math.ceil(byUri[normalizeURI(uri)] / pageSize)
   );
 
 export const makeSelectNsfwCountFromUris = (uris: Array<string>) =>
@@ -816,7 +815,7 @@ export const makeSelectClaimHasSource = (uri: string) =>
       return false;
     }
 
-    return Boolean(claim.value.source);
+    return Boolean(claim.value && claim.value.source);
   });
 
 export const makeSelectClaimIsStreamPlaceholder = (uri: string) =>
@@ -825,7 +824,7 @@ export const makeSelectClaimIsStreamPlaceholder = (uri: string) =>
       return false;
     }
 
-    return Boolean(claim.value_type === "stream" && !claim.value.source);
+    return Boolean(claim.value_type === "stream" && !(claim.value && claim.value.source));
   });
 
 export const selectTotalStakedAmountForChannelUri = createCachedSelector(selectClaimForUri, (claim) => {

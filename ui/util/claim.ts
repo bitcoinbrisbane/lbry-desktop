@@ -51,12 +51,18 @@ export function concatClaims(claimList: Array<Claim> = [], concatClaimList: Arra
 
 export function filterClaims(claims: Array<Claim>, query?: string | null): Array<Claim> {
   if (query) {
-    const queryMatchRegExp = new RegExp(query, "i");
+    // The query is what the user typed. Text that is not a valid pattern, such as "(", is matched as plain text.
+    let queryMatchRegExp: RegExp;
+    try {
+      queryMatchRegExp = new RegExp(query, "i");
+    } catch (e) {
+      queryMatchRegExp = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    }
     return claims.filter((claim) => {
       const { value } = claim;
 
       return (
-        (value.title && value.title.match(queryMatchRegExp)) ||
+        (value && value.title && value.title.match(queryMatchRegExp)) ||
         (claim.signing_channel && claim.signing_channel.name && claim.signing_channel.name.match(queryMatchRegExp)) ||
         (claim.name && claim.name.match(queryMatchRegExp))
       );
