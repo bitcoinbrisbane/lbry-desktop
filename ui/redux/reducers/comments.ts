@@ -50,6 +50,8 @@ const defaultState: CommentsState = {
   fetchingBlockedWords: false,
 };
 
+// The lists inside these maps belong to the previous state too, so a list is always replaced, never added to in
+// place: otherwise the previous state changes, and anything holding the list sees no change.
 function pushToArrayInObject(obj: unknown, key: unknown, valueToPush: unknown) {
   // @ts-expect-error - TS2538 - Type 'unknown' cannot be used as an index type.
   if (!obj[key]) {
@@ -58,7 +60,7 @@ function pushToArrayInObject(obj: unknown, key: unknown, valueToPush: unknown) {
     // @ts-expect-error - TS2538 - Type 'unknown' cannot be used as an index type.
   } else if (!obj[key].includes(valueToPush)) {
     // @ts-expect-error - TS2538 - Type 'unknown' cannot be used as an index type.
-    obj[key].push(valueToPush);
+    obj[key] = [...obj[key], valueToPush];
   }
 }
 
@@ -109,19 +111,20 @@ export default handleActions(
         if (!repliesByParentId[comment.parent_id]) {
           repliesByParentId[comment.parent_id] = [comment.comment_id];
         } else {
-          repliesByParentId[comment.parent_id].unshift(comment.comment_id);
+          repliesByParentId[comment.parent_id] = [comment.comment_id, ...repliesByParentId[comment.parent_id]];
         }
 
         // Update the parent's "replies" value
-        if (commentById[comment.parent_id]) {
-          commentById[comment.parent_id].replies = (commentById[comment.parent_id].replies || 0) + 1;
+        const parent = commentById[comment.parent_id];
+        if (parent) {
+          commentById[comment.parent_id] = { ...parent, replies: (parent.replies || 0) + 1 };
         }
       } else {
         if (!topLevelCommentsById[claimId]) {
           commentsByUri[uri] = claimId;
           topLevelCommentsById[claimId] = [comment.comment_id];
         } else {
-          topLevelCommentsById[claimId].unshift(comment.comment_id);
+          topLevelCommentsById[claimId] = [comment.comment_id, ...topLevelCommentsById[claimId]];
         }
       }
 
@@ -310,7 +313,7 @@ export default handleActions(
             }
           }
 
-          byId[claimId] ? byId[claimId].push(...commentIds) : (byId[claimId] = commentIds);
+          byId[claimId] = byId[claimId] ? [...byId[claimId], ...commentIds] : commentIds;
           commentsByUri[uri] = claimId;
         }
       }
@@ -358,7 +361,7 @@ export default handleActions(
         // @ts-expect-error - TS2339 - Property 'comment_id' does not exist on type 'unknown'.
         commentById[comment.comment_id] = comment;
         // @ts-expect-error - TS2339 - Property 'comment_id' does not exist on type 'unknown'. | TS2339 - Property 'comment_id' does not exist on type 'unknown'.
-        byId[claimId] ? byId[claimId].unshift(comment.comment_id) : (byId[claimId] = [comment.comment_id]);
+        byId[claimId] = byId[claimId] ? [comment.comment_id, ...byId[claimId]] : [comment.comment_id];
 
         // @ts-expect-error - TS2339 - Property 'parent_id' does not exist on type 'unknown'.
         const parentId = comment.parent_id;
@@ -537,9 +540,11 @@ export default handleActions(
             }
           }
 
-          // @ts-expect-error - TS2740 - Type '{}' is missing the following properties from type 'LbryComment[]': length, pop, push, concat, and 28 more.
-          superChatsByUri[uri].comments = sortedSuperChatComments;
-          superChatsByUri[uri].totalAmount += comment.support_amount;
+          superChatsByUri[uri] = {
+            ...superChatForUri,
+            comments: sortedSuperChatComments as Array<LbryComment>,
+            totalAmount: superChatForUri.totalAmount + comment.support_amount,
+          };
         } else {
           superChatsByUri[uri] = { comments: [comment], totalAmount: comment.support_amount };
         }
@@ -567,24 +572,25 @@ export default handleActions(
       const totalCommentsById = Object.assign({}, state.totalCommentsById);
 
       const comment = commentById[comment_id];
+      // Already gone (deleted twice, or never fetched here): nothing to remove.
+      if (!comment) return { ...state, isLoading: false };
 
       // to remove the comment and its references
       const claimId = comment.claim_id;
-      for (let i = 0; i < byId[claimId].length; i++) {
-        if (byId[claimId][i] === comment_id) {
-          byId[claimId].splice(i, 1);
-          break;
-        }
+      if (byId[claimId]) {
+        const index = byId[claimId].indexOf(comment_id);
+        if (index > -1) byId[claimId] = byId[claimId].filter((_, i) => i !== index);
       }
 
       // Update replies
       if (comment["parent_id"] && repliesByParentId[comment.parent_id]) {
         const index = repliesByParentId[comment.parent_id].indexOf(comment.comment_id);
         if (index > -1) {
-          repliesByParentId[comment.parent_id].splice(index, 1);
+          repliesByParentId[comment.parent_id] = repliesByParentId[comment.parent_id].filter((_, i) => i !== index);
 
-          if (commentById[comment.parent_id]) {
-            commentById[comment.parent_id].replies = Math.max(0, (commentById[comment.parent_id].replies || 0) - 1);
+          const parent = commentById[comment.parent_id];
+          if (parent) {
+            commentById[comment.parent_id] = { ...parent, replies: Math.max(0, (parent.replies || 0) - 1) };
           }
         }
       }
@@ -605,9 +611,10 @@ export default handleActions(
       };
     },
 
+    // Clears the flag COMMENT_ABANDON_STARTED sets.
     [ACTIONS.COMMENT_ABANDON_FAILED]: (state: CommentsState, action: any) => ({
       ...state,
-      isCommenting: false,
+      isLoading: false,
     }),
     [ACTIONS.COMMENT_UPDATE_STARTED]: (state: CommentsState, action: any) => ({
       ...state,
@@ -626,7 +633,7 @@ export default handleActions(
     },
     [ACTIONS.COMMENT_UPDATE_FAILED]: (state: CommentsState, action: any) => ({
       ...state,
-      isCmmenting: false,
+      isCommenting: false,
     }),
 
     [ACTIONS.COMMENT_PIN_COMPLETED]: (state: CommentsState, action: any) => {
@@ -637,19 +644,13 @@ export default handleActions(
 
       if (pinnedComment) {
         if (topLevelCommentsById[claimId]) {
-          const index = topLevelCommentsById[claimId].indexOf(pinnedComment.comment_id);
-          if (index > -1) {
-            topLevelCommentsById[claimId].splice(index, 1);
-          }
+          topLevelCommentsById[claimId] = topLevelCommentsById[claimId].filter((id) => id !== pinnedComment.comment_id);
         } else {
           topLevelCommentsById[claimId] = [];
         }
 
         if (pinnedCommentsById[claimId]) {
-          const index = pinnedCommentsById[claimId].indexOf(pinnedComment.comment_id);
-          if (index > -1) {
-            pinnedCommentsById[claimId].splice(index, 1);
-          }
+          pinnedCommentsById[claimId] = pinnedCommentsById[claimId].filter((id) => id !== pinnedComment.comment_id);
         } else {
           pinnedCommentsById[claimId] = [];
         }
@@ -658,9 +659,9 @@ export default handleActions(
           // Without the sort score, I have no idea where to put it. Just
           // dump it at the top. Users can refresh if they want it back to
           // the correct sorted position.
-          topLevelCommentsById[claimId].unshift(pinnedComment.comment_id);
+          topLevelCommentsById[claimId] = [pinnedComment.comment_id, ...topLevelCommentsById[claimId]];
         } else {
-          pinnedCommentsById[claimId].unshift(pinnedComment.comment_id);
+          pinnedCommentsById[claimId] = [pinnedComment.comment_id, ...pinnedCommentsById[claimId]];
         }
 
         if (commentById[pinnedComment.comment_id]) {
@@ -742,7 +743,7 @@ export default handleActions(
           const togglingDelegatorsForBlockedUri = newMap[blockedUri];
           if (togglingDelegatorsForBlockedUri) {
             if (!togglingDelegatorsForBlockedUri.includes(creatorUri)) {
-              togglingDelegatorsForBlockedUri.push(creatorUri);
+              newMap[blockedUri] = [...togglingDelegatorsForBlockedUri, creatorUri];
             }
           } else {
             newMap[blockedUri] = [creatorUri];
@@ -775,7 +776,7 @@ export default handleActions(
           const togglingDelegatorsForBlockedUri = newMap[blockedUri];
           if (togglingDelegatorsForBlockedUri) {
             if (!togglingDelegatorsForBlockedUri.includes(creatorUri)) {
-              togglingDelegatorsForBlockedUri.push(creatorUri);
+              newMap[blockedUri] = [...togglingDelegatorsForBlockedUri, creatorUri];
             }
           } else {
             newMap[blockedUri] = [creatorUri];
@@ -854,12 +855,16 @@ export default handleActions(
       for (const commentId in commentById) {
         const comment = commentById[commentId];
 
-        if (isURIEqual(blockedUri, comment.channel_url)) {
+        // An anonymous comment has no channel, and is nobody's to block.
+        if (comment.channel_url && isURIEqual(blockedUri, comment.channel_url)) {
           delete commentById[comment.comment_id];
         }
       }
 
       switch (blockLevel) {
+        // No level means a personal block, as in COMMENT_MODERATION_BLOCK_STARTED. Without the default the reducer
+        // returned undefined and the whole comments state was lost.
+        default:
         case BLOCK_LEVEL.SELF: {
           const blockList = state.moderationBlockList || [];
           const newBlockList = blockList.slice();
@@ -888,7 +893,7 @@ export default handleActions(
           const delegatorUrisForBlockedUri = moderatorBlockListDelegatorsMap[blockedUri];
           if (delegatorUrisForBlockedUri) {
             if (!delegatorUrisForBlockedUri.includes(creatorUri)) {
-              delegatorUrisForBlockedUri.push(creatorUri);
+              moderatorBlockListDelegatorsMap[blockedUri] = [...delegatorUrisForBlockedUri, creatorUri];
             }
           } else {
             moderatorBlockListDelegatorsMap[blockedUri] = [creatorUri];
@@ -926,9 +931,10 @@ export default handleActions(
     },
     [ACTIONS.COMMENT_MODERATION_UN_BLOCK_COMPLETE]: (state: CommentsState, action: any) => {
       const { blockedUri, creatorUri, blockLevel } = action.data;
-      const unBlockingByUri = Object.assign(state.unBlockingByUri, {});
+      const unBlockingByUri = Object.assign({}, state.unBlockingByUri);
 
       switch (blockLevel) {
+        default:
         case BLOCK_LEVEL.SELF: {
           const blockList = state.moderationBlockList || [];
           delete unBlockingByUri[blockedUri];
@@ -960,7 +966,7 @@ export default handleActions(
             const index = delegatorUrisForBlockedUri.indexOf(creatorUri);
             if (index > -1) {
               // Remove from delegators list
-              delegatorUrisForBlockedUri.splice(index, 1);
+              moderatorBlockListDelegatorsMap[blockedUri] = delegatorUrisForBlockedUri.filter((x) => x !== creatorUri);
 
               // // Remove blocked entry if it was removed for all delegators
 
@@ -975,6 +981,7 @@ export default handleActions(
           return {
             ...state,
             moderatorBlockList: newBlockList,
+            moderatorBlockListDelegatorsMap,
             togglingForDelegatorMap: togglingMap,
           };
         }
@@ -1016,13 +1023,13 @@ export default handleActions(
 
     [ACTIONS.COMMENT_MODERATION_AM_I_LIST_FAILED]: (state: CommentsState, action: any) => ({
       ...state,
-      fetchingModerationDelegators: true,
+      fetchingModerationDelegators: false,
     }),
 
     [ACTIONS.COMMENT_MODERATION_AM_I_LIST_COMPLETED]: (state: CommentsState, action: any) => {
       return {
         ...state,
-        fetchingModerationDelegators: true,
+        fetchingModerationDelegators: false,
         moderationDelegatorsById: action.data,
       };
     },
@@ -1047,10 +1054,7 @@ export default handleActions(
           ...settings,
         };
       } else {
-        settingsByChannelId[channelId] = settings;
-        if (settings.words) {
-          settingsByChannelId[channelId].words = settings.words.split(",");
-        }
+        settingsByChannelId[channelId] = settings.words ? { ...settings, words: settings.words.split(",") } : settings;
       }
 
       return {
@@ -1075,11 +1079,8 @@ export default handleActions(
       // blockedWordsByChannelId: {string: [string]}
       Object.entries(blockedWordsByChannelId).forEach((x) => {
         const channelId = x[0];
-        if (!settingsByChannelId[channelId]) {
-          settingsByChannelId[channelId] = {};
-        }
-        // @ts-expect-error - TS2740 - Type '{}' is missing the following properties from type 'string[]': length, pop, push, concat, and 28 more.
-        settingsByChannelId[channelId].words = x[1];
+        // @ts-expect-error - TS2322 - the words arrive as an unknown value.
+        settingsByChannelId[channelId] = { ...(settingsByChannelId[channelId] || {}), words: x[1] };
       });
 
       return {
